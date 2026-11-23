@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -24,6 +24,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { getCurrentUser, signIn, signOut, signUp } from "./authApi.js";
 
 const reveal = {
   hidden: { opacity: 0, y: 22 },
@@ -56,15 +57,14 @@ function Brand({ light = false }) {
       className={`inline-flex items-center gap-2.5 font-display text-[15px] font-extrabold tracking-[0.12em] ${
         light ? "text-white" : "text-ink"
       }`}
-      aria-label=""
+      aria-label="BankFlow home"
     >
- 
-     
+      <span>BANKFLOW</span>
     </a>
   );
 }
 
-function Button({ children, href, variant = "primary", className = "" }) {
+function Button({ children, href, onClick, variant = "primary", className = "" }) {
   const styles =
     variant === "primary"
       ? "bg-blue-600 text-white shadow-[0_8px_24px_rgba(36,99,235,0.2)] hover:bg-blue-700"
@@ -72,14 +72,11 @@ function Button({ children, href, variant = "primary", className = "" }) {
         ? "bg-ink text-white hover:bg-slate-800"
         : "border border-slate-200 bg-white text-ink hover:border-blue-200 hover:text-blue-700";
 
-  return (
-    <a className={`button ${styles} ${className}`} href={href}>
-      {children}
-    </a>
-  );
+  const Element = href ? "a" : "button";
+  return <Element className={`button ${styles} ${className}`} href={href} onClick={onClick} type={href ? undefined : "button"}>{children}</Element>;
 }
 
-function Navbar() {
+function Navbar({ onOpenAuth, user, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const links = [
     ["Features", "#features"],
@@ -99,8 +96,17 @@ function Navbar() {
           ))}
         </div>
         <div className="hidden items-center gap-3 md:flex">
-          <Button href="#about" variant="outline" className="!px-4 !py-2.5">Login</Button>
-          <Button href="#features" className="!px-4 !py-2.5">Get started <ArrowRight size={15} /></Button>
+          {user ? (
+            <>
+              <span className="text-sm font-semibold text-slate-600">Hi, {user.fullName}</span>
+              <Button onClick={onSignOut} variant="outline" className="!px-4 !py-2.5">Sign out</Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => onOpenAuth("login")} variant="outline" className="!px-4 !py-2.5">Login</Button>
+              <Button onClick={() => onOpenAuth("signup")} className="!px-4 !py-2.5">Get started <ArrowRight size={15} /></Button>
+            </>
+          )}
         </div>
         <button
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-ink md:hidden"
@@ -121,13 +127,140 @@ function Navbar() {
               </a>
             ))}
             <div className="mt-2 flex gap-2">
-              <Button href="#about" variant="outline" className="flex-1">Login</Button>
-              <Button href="#features" className="flex-1">Get started <ArrowRight size={15} /></Button>
+              {user ? (
+                <Button onClick={() => { setMenuOpen(false); onSignOut(); }} variant="outline" className="flex-1">Sign out</Button>
+              ) : (
+                <>
+                  <Button onClick={() => { setMenuOpen(false); onOpenAuth("login"); }} variant="outline" className="flex-1">Login</Button>
+                  <Button onClick={() => { setMenuOpen(false); onOpenAuth("signup"); }} className="flex-1">Get started <ArrowRight size={15} /></Button>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
     </header>
+  );
+}
+
+function AuthDialog({ mode, onClose, onModeChange, user, onAuthenticated }) {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const isSignup = mode === "signup";
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const authenticatedUser = isSignup
+        ? await signUp({ fullName, email, password })
+        : await signIn({ email, password });
+      onAuthenticated(authenticatedUser);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "The request could not be completed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section
+        aria-labelledby="auth-title"
+        aria-modal="true"
+        className="relative my-auto w-full max-w-[440px] rounded-[24px] bg-white p-7 shadow-2xl sm:p-9"
+        role="dialog"
+      >
+        <button
+          aria-label="Close dialog"
+          className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
+          onClick={onClose}
+          type="button"
+        >
+          <X size={18} />
+        </button>
+        {user ? (
+          <div className="py-8 text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><Check size={26} /></span>
+            <h2 className="mt-5 font-display text-2xl font-bold text-ink">You’re signed in</h2>
+            <p className="mt-2 text-sm text-slate-500">Welcome, {user.fullName}. Your session is securely connected.</p>
+            <button className="button mt-7 bg-blue-600 text-white hover:bg-blue-700" onClick={onClose} type="button">Continue</button>
+          </div>
+        ) : (
+          <>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600">BankFlow account</p>
+            <h2 className="mt-2 font-display text-[28px] font-extrabold tracking-tight text-ink" id="auth-title">
+              {isSignup ? "Create your account" : "Welcome back"}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              {isSignup ? "Sign up to get started with secure banking." : "Sign in to continue to your account."}
+            </p>
+            <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
+              {isSignup && (
+                <label className="block text-sm font-semibold text-slate-700">
+                  Full name
+                  <input
+                    autoComplete="name"
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                    maxLength={120}
+                    onChange={(event) => setFullName(event.target.value)}
+                    required
+                    value={fullName}
+                  />
+                </label>
+              )}
+              <label className="block text-sm font-semibold text-slate-700">
+                Email address
+                <input
+                  autoComplete="email"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  maxLength={254}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={email}
+                />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">
+                Password
+                <input
+                  autoComplete={isSignup ? "new-password" : "current-password"}
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  maxLength={72}
+                  minLength={isSignup ? 8 : undefined}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+                {isSignup && <span className="mt-1.5 block text-xs font-normal text-slate-400">Use at least 8 characters.</span>}
+              </label>
+              {error && <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">{error}</p>}
+              <button
+                className="button w-full bg-blue-600 py-3.5 text-sm text-white shadow-[0_8px_24px_rgba(36,99,235,0.2)] hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={submitting}
+                type="submit"
+              >
+                {submitting ? "Please wait..." : isSignup ? "Create account" : "Sign in"}
+                {!submitting && <ArrowRight size={16} />}
+              </button>
+            </form>
+            <p className="mt-6 text-center text-sm text-slate-500">
+              {isSignup ? "Already have an account?" : "New to BankFlow?"}{" "}
+              <button className="font-bold text-blue-600 hover:text-blue-700" onClick={() => onModeChange(isSignup ? "login" : "signup")} type="button">
+                {isSignup ? "Sign in" : "Create an account"}
+              </button>
+            </p>
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -217,7 +350,7 @@ function DashboardPreview() {
         <div className="page-shell relative z-10 grid items-center gap-14 lg:grid-cols-[0.94fr_1.06fr] lg:gap-10">
           <motion.div initial="hidden" animate="visible" variants={reveal} className="max-w-[600px]">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white/80 px-3.5 py-2 text-[11px] font-semibold tracking-wide text-blue-700 shadow-sm">
-              <Sparkles size={14} /> TRANSACTION MANAGEMENT, REIMAGINED
+              <Sparkles size={1} /> TRANSACTION MANAGEMENT SYSTEM...
             </div>
             <h1 className="font-display text-[42px] font-extrabold leading-[1.08] tracking-[-0.055em] text-ink sm:text-[55px] lg:text-[61px]">
               Banking System...
@@ -409,9 +542,42 @@ function Footer() {
 }
 
 export default function App() {
+  const [authMode, setAuthMode] = useState(null);
+  const [user, setUser] = useState(null);
+  const [sessionError, setSessionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((currentUser) => {
+        if (active) setUser(currentUser);
+      })
+      .catch((error) => {
+        if (active) setSessionError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleSignOut() {
+    try {
+      await signOut();
+      setUser(null);
+      setSessionError("");
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : "Could not sign out.");
+    }
+  }
+
   return (
     <>
-      <Navbar />
+      <Navbar onOpenAuth={setAuthMode} user={user} onSignOut={handleSignOut} />
+      {sessionError && (
+        <div className="fixed right-4 top-[88px] z-40 max-w-sm rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-lg" role="status">
+          {sessionError}
+        </div>
+      )}
       <main>
         <Hero />
         <Features />
@@ -429,6 +595,18 @@ export default function App() {
         </section>
       </main>
       <Footer />
+      {authMode && (
+        <AuthDialog
+          mode={authMode}
+          onAuthenticated={(authenticatedUser) => {
+            setUser(authenticatedUser);
+            setSessionError("");
+          }}
+          onClose={() => setAuthMode(null)}
+          onModeChange={setAuthMode}
+          user={user}
+        />
+      )}
     </>
   );
 }
