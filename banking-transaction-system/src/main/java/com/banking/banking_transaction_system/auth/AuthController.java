@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
+import com.banking.banking_transaction_system.account.AccountService;
+import com.banking.banking_transaction_system.account.dto.AccountResponseDTO;
 import com.banking.banking_transaction_system.user.UserEntity;
 
 import org.springframework.http.HttpStatus;
@@ -29,16 +31,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
 	private final AuthService authService;
+	private final AccountService accountService;
 	private final AuthenticationManager authenticationManager;
 	private final SecurityContextRepository securityContextRepository;
 	private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
 
 	public AuthController(
 			AuthService authService,
+			AccountService accountService,
 			AuthenticationManager authenticationManager,
 			SecurityContextRepository securityContextRepository,
 			SessionAuthenticationStrategy sessionAuthenticationStrategy) {
 		this.authService = authService;
+		this.accountService = accountService;
 		this.authenticationManager = authenticationManager;
 		this.securityContextRepository = securityContextRepository;
 		this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
@@ -50,14 +55,15 @@ public class AuthController {
 	}
 
 	@PostMapping("/signup")
-	public ResponseEntity<AuthResponse> signup(
+	public ResponseEntity<SignupResponse> signup(
 			@Valid @RequestBody SignupRequest request,
 			HttpServletRequest httpRequest,
 			HttpServletResponse httpResponse) {
 		UserEntity user = authService.register(request);
 		Authentication authentication = authenticate(user.getEmail(), request.password());
 		saveAuthentication(authentication, httpRequest, httpResponse);
-		return ResponseEntity.status(HttpStatus.CREATED).body(AuthResponse.from(user));
+		AccountResponseDTO account = AccountResponseDTO.from(accountService.getForCustomer(user));
+		return ResponseEntity.status(HttpStatus.CREATED).body(SignupResponse.from(user, account));
 	}
 
 	@PostMapping("/login")

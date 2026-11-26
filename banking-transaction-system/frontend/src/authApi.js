@@ -1,6 +1,6 @@
 const API_BASE = "/api/auth";
 
-async function getCsrfToken() {
+export async function getCsrfToken() {
   const response = await fetch(`${API_BASE}/csrf`, {
     credentials: "include",
   });

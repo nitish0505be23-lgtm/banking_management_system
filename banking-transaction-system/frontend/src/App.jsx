@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getCurrentUser, signIn, signOut, signUp } from "./authApi.js";
+import AccountDashboard from "./AccountDashboard.jsx";
 
 const reveal = {
   hidden: { opacity: 0, y: 22 },
@@ -78,11 +79,18 @@ function Button({ children, href, onClick, variant = "primary", className = "" }
 
 function Navbar({ onOpenAuth, user, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const links = [
-    ["Features", "#features"],
-    ["Technology", "#technology"],
-    ["Performance", "#performance"],
-    ["About", "#about"],
+  const links = user
+    ? []
+    : [
+        ["Features", "#features"],
+        ["Technology", "#technology"],
+        ["Performance", "#performance"],
+        ["About", "#about"],
+      ];
+  const mobileLinks = [
+    ["Home", "#home"],
+    ...(user ? [["My account", "#account-overview"]] : []),
+    ...links,
   ];
 
   return (
@@ -91,6 +99,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
         <Brand />
         <div className="hidden items-center gap-8 md:flex">
           <a className="nav-link" href="#home">Home</a>
+          {user && <a className="nav-link" href="#account-overview">My account</a>}
           {links.map(([label, href]) => (
             <a className="nav-link" href={href} key={label}>{label}</a>
           ))}
@@ -121,7 +130,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
       {menuOpen && (
         <div className="border-t border-slate-100 bg-white px-6 pb-5 pt-3 md:hidden">
           <div className="mx-auto flex max-w-7xl flex-col gap-1">
-            {[["Home", "#home"], ...links].map(([label, href]) => (
+            {mobileLinks.map(([label, href]) => (
               <a className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50" href={href} key={label} onClick={() => setMenuOpen(false)}>
                 {label}
               </a>
@@ -281,70 +290,37 @@ function TransactionRow({ icon: Icon, label, detail, amount, positive, tone }) {
   );
 }
 
-function DashboardPreview() {
-  return (
-    
-      <div className="">
-        
-        <div className="">
-          <div className="">
-            <div className="">
-              <div>
-              
-              </div>
-             
-            </div>
-            <div className="">
-              <span className="">
-               
-              </span>
-              
-            </div>
-          </div>
-          <div className="">
-            <div className="">
-            
-              
-            </div>
-
-           
-          </div>
-          <div className="">
-            <div className="">
-             
-            </div>
-          
-          </div>
-        </div>
-        <div className="">
-          <div className="">
-            <div className="">
-              <div>
-               
-              </div>
-             
-            </div>
-            <div className="">
-              <div className="" />
-             
-            
-            </div>
-          
-          </div>
-          <div className="">
-            <div className="">
-             
-            </div>
-          
-          </div>
-        </div>
+function DashboardPreview({ sessionLoading, onOpenAuth }) {
+  if (sessionLoading) {
+    return (
+      <div aria-live="polite" className="rounded-[24px] border border-slate-200 bg-white p-7 shadow-xl">
+        <p className="text-sm font-semibold text-slate-600">Checking your sign-in…</p>
+        <div className="mt-5 h-10 animate-pulse rounded-lg bg-slate-100" />
+        <div className="mt-4 h-20 animate-pulse rounded-lg bg-slate-100" />
       </div>
-     
-   
+    );
+  }
+
+  return (
+    <div className="rounded-[24px] border border-slate-200 bg-white p-7 shadow-xl sm:p-8">
+      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600">Your account</p>
+      <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-ink">Banking, in one place.</h2>
+      <p className="mt-3 text-sm leading-6 text-slate-500">
+        Sign in to view your accounts, check your balance, and send money within BANKFLOW.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button className="button bg-blue-600 text-white hover:bg-blue-700" onClick={() => onOpenAuth("login")} type="button">
+          Sign in <ArrowRight size={15} />
+        </button>
+        <button className="button border border-slate-200 bg-white text-ink hover:border-blue-200" onClick={() => onOpenAuth("signup")} type="button">
+          Create account
+        </button>
+      </div>
+    </div>
   );
 }
 
-  function Hero() {
+  function Hero({ user, sessionLoading, onOpenAuth }) {
     return (
       <section className="hero-grid relative overflow-hidden pb-20 pt-[128px] sm:pb-24 sm:pt-36 lg:pb-28 lg:pt-[166px]" id="home">
         <div className="page-shell relative z-10 grid items-center gap-14 lg:grid-cols-[0.94fr_1.06fr] lg:gap-10">
@@ -364,7 +340,7 @@ function DashboardPreview() {
               <span className="flex items-center gap-2">Handle payments</span>
             </div> 
           </motion.div>
-          <DashboardPreview />
+          <DashboardPreview user={user} sessionLoading={sessionLoading} onOpenAuth={onOpenAuth} />
         </div>
       
       </section>
@@ -382,7 +358,7 @@ function SectionHeading({ eyebrow, title, description, centered = true }) {
 }
 function Features() {
   return (
-    <section className="section-pad bg-white" id="features">
+    <section className="py-10 bg-white " id="features">
       <div className="page-shell">
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {featureCards.map(({ icon: Icon, title, description, tint }) => (
@@ -545,15 +521,22 @@ export default function App() {
   const [authMode, setAuthMode] = useState(null);
   const [user, setUser] = useState(null);
   const [sessionError, setSessionError] = useState("");
+  const [sessionLoading, setSessionLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     getCurrentUser()
       .then((currentUser) => {
-        if (active) setUser(currentUser);
+        if (active) {
+          setUser(currentUser);
+          setSessionLoading(false);
+        }
       })
       .catch((error) => {
-        if (active) setSessionError(error.message);
+        if (active) {
+          setSessionError(error.message);
+          setSessionLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -579,20 +562,25 @@ export default function App() {
         </div>
       )}
       <main>
-        <Hero />
-        <Features />
-        <Performance />
-        <Technology />
-        <HowItWorks />
-        <section className="bg-white pb-16">
-          <div className="page-shell">
-            <div className="">
-              <div>   
+        {user ? (
+          <AccountDashboard key={user.id} user={user} />
+        ) : (
+          <>
+            <Hero user={user} sessionLoading={sessionLoading} onOpenAuth={setAuthMode} />
+            <Features />
+            <Performance />
+            <Technology />
+            <HowItWorks />
+            <section className="bg-white pb-16">
+              <div className="page-shell">
+                <div className="">
+                  <div>
+                  </div>
+                </div>
               </div>
-           
-            </div>
-          </div>
-        </section>
+            </section>
+          </>
+        )}
       </main>
       <Footer />
       {authMode && (

@@ -2,6 +2,7 @@ package com.banking.banking_transaction_system.auth;
 
 import java.util.Locale;
 
+import com.banking.banking_transaction_system.account.AccountService;
 import com.banking.banking_transaction_system.user.UserEntity;
 import com.banking.banking_transaction_system.user.UserRepository;
 
@@ -17,10 +18,15 @@ public class AuthService implements UserDetailsService {
 
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final AccountService accountService;
 
-	public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+	public AuthService(
+			UserRepository userRepository,
+			PasswordEncoder passwordEncoder,
+			AccountService accountService) {
 		this.userRepository = userRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.accountService = accountService;
 	}
 
 	@Transactional
@@ -35,12 +41,16 @@ public class AuthService implements UserDetailsService {
 				email,
 				passwordEncoder.encode(request.password()));
 
+		UserEntity savedUser;
 		try {
-			return userRepository.saveAndFlush(user);
+			savedUser = userRepository.saveAndFlush(user);
 		}
 		catch (DataIntegrityViolationException exception) {
 			throw new EmailAlreadyRegisteredException();
 		}
+
+		accountService.createForCustomer(savedUser);
+		return savedUser;
 	}
 
 	@Override

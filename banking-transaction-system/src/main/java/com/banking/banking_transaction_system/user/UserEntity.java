@@ -3,7 +3,6 @@ package com.banking.banking_transaction_system.user;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,8 +24,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 public class UserEntity implements UserDetails {
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.UUID)
-	private UUID id;
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
 	@Column(name = "full_name", nullable = false, length = 120)
 	private String fullName;
@@ -56,7 +55,7 @@ public class UserEntity implements UserDetails {
 		}
 	}
 
-	public UUID getId() {
+	public Long getId() {
 		return id;
 	}
 

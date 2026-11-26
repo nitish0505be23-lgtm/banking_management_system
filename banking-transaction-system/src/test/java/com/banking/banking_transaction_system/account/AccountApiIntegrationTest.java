@@ -1,0 +1,182 @@
+package com.banking.banking_transaction_system.account;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import com.banking.banking_transaction_system.user.UserEntity;
+import com.banking.banking_transaction_system.user.UserRepository;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AccountApiIntegrationTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
+	private AccountRepository accountRepository;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	void postgresUsesIdentityBigintForUserIdsAndBigintForAccountOwnership() {
+		String userIdDefinition = jdbcTemplate.queryForObject("""
+				SELECT data_type || ':' || is_identity
+				FROM information_schema.columns
+				WHERE table_schema = current_schema()
+					AND table_name = 'app_users'
+					AND column_name = 'id'
+				""", String.class);
+		String accountCustomerIdType = jdbcTemplate.queryForObject("""
+				SELECT data_type
+				FROM information_schema.columns
+				WHERE table_schema = current_schema()
+					AND table_name = 'accounts'
+					AND column_name = 'customer_id'
+				""", String.class);
+
+		assertEquals("bigint:YES", userIdDefinition);
+		assertEquals("bigint", accountCustomerIdType);
+	}
+
+	@Test
+	void signupCreatesAccountAndAuthenticatedCustomerCanOnlyReadTheirOwn() throws Exception {
+		String firstEmail = UUID.randomUUID() + "@example.com";
+		String secondEmail = UUID.randomUUID() + "@example.com";
+		UserEntity firstCustomer = null;
+		UserEntity secondCustomer = null;
+
+		try {
+			MockHttpSession firstSession = signup(firstEmail);
+			firstCustomer = userRepository.findByEmailIgnoreCase(firstEmail).orElseThrow();
+			Account firstAccount = accountRepository
+					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(firstCustomer.getId()).get(0);
+
+			MockHttpSession secondSession = signup(secondEmail);
+			secondCustomer = userRepository.findByEmailIgnoreCase(secondEmail).orElseThrow();
+			Account secondAccount = accountRepository
+					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(secondCustomer.getId()).get(0);
+
+			assertNotEquals(firstAccount.getAccountNumber(), secondAccount.getAccountNumber());
+
+			mockMvc.perform(get("/api/accounts/my-account").session(firstSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.accountNumber").value(firstAccount.getAccountNumber()))
+					.andExpect(jsonPath("$.balance").value(0.0))
+					.andExpect(jsonPath("$.accountType").value("SAVINGS"))
+					.andExpect(jsonPath("$.status").value("ACTIVE"));
+			mockMvc.perform(get("/api/accounts/balance").session(firstSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.accountNumber").value(firstAccount.getAccountNumber()))
+					.andExpect(jsonPath("$.balance").value(0.0));
+			mockMvc.perform(get("/api/accounts/details").session(firstSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.accountNumber").value(firstAccount.getAccountNumber()));
+			mockMvc.perform(get("/api/accounts/my-account")
+					.session(firstSession)
+					.param("customerId", secondCustomer.getId().toString()))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.accountNumber").value(firstAccount.getAccountNumber()));
+			mockMvc.perform(get("/api/accounts/my-account"))
+					.andExpect(status().isUnauthorized());
+		}
+		finally {
+			deleteCustomerAndAccount(firstCustomer);
+			deleteCustomerAndAccount(secondCustomer);
+		}
+	}
+
+	@Test
+	void customerCanOpenAdditionalAccountButCannotReadAnotherCustomersAccount() throws Exception {
+		String firstEmail = UUID.randomUUID() + "@example.com";
+		String secondEmail = UUID.randomUUID() + "@example.com";
+		UserEntity firstCustomer = null;
+		UserEntity secondCustomer = null;
+
+		try {
+			MockHttpSession firstSession = signup(firstEmail);
+			firstCustomer = userRepository.findByEmailIgnoreCase(firstEmail).orElseThrow();
+			MockHttpSession secondSession = signup(secondEmail);
+			secondCustomer = userRepository.findByEmailIgnoreCase(secondEmail).orElseThrow();
+			String body = """
+					{"accountType":"CURRENT"}
+					""";
+
+			mockMvc.perform(post("/api/accounts")
+					.session(firstSession)
+					.with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(body))
+					.andExpect(status().isCreated())
+					.andExpect(jsonPath("$.accountType").value("CURRENT"));
+			Account createdAccount = accountRepository
+					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(firstCustomer.getId()).stream()
+					.filter(account -> account.getAccountType() == AccountType.CURRENT)
+					.findFirst()
+					.orElseThrow();
+			Long accountId = createdAccount.getId();
+
+			mockMvc.perform(get("/api/accounts/{accountId}", accountId).session(firstSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.accountType").value("CURRENT"));
+			mockMvc.perform(get("/api/accounts/{accountId}", accountId).session(secondSession))
+					.andExpect(status().isNotFound());
+			mockMvc.perform(get("/api/accounts").session(firstSession))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.length()").value(2));
+		}
+		finally {
+			deleteCustomerAndAccount(firstCustomer);
+			deleteCustomerAndAccount(secondCustomer);
+		}
+	}
+
+	private MockHttpSession signup(String email) throws Exception {
+		String request = """
+				{"fullName":"Test Customer","email":"%s","password":"test-password-123"}
+				""".formatted(email);
+		MvcResult result = mockMvc.perform(post("/api/auth/signup")
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(request))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").isNumber())
+				.andExpect(jsonPath("$.account.accountNumber").isNotEmpty())
+				.andExpect(jsonPath("$.account.balance").value(0.0))
+				.andReturn();
+		MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+		assertNotNull(session);
+		return session;
+	}
+
+	private void deleteCustomerAndAccount(UserEntity customer) {
+		if (customer == null) {
+			return;
+		}
+		accountRepository.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(customer.getId())
+				.forEach(accountRepository::delete);
+		userRepository.delete(customer);
+	}
+}
