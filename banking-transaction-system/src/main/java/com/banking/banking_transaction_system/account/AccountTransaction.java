@@ -2,6 +2,7 @@ package com.banking.banking_transaction_system.account;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.hibernate.annotations.Check;
 
@@ -19,6 +20,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Index;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -27,6 +29,8 @@ import jakarta.validation.constraints.NotNull;
 @Table(name = "account_transactions", indexes = {
 		@Index(name = "ix_account_transactions_from", columnList = "from_account_id, created_at"),
 		@Index(name = "ix_account_transactions_to", columnList = "to_account_id, created_at")
+}, uniqueConstraints = {
+		@UniqueConstraint(name = "uk_account_transactions_transaction_id", columnNames = "transaction_id")
 })
 @Check(name = "ck_account_transactions_valid",
 		constraints = "amount > 0 AND transaction_type IN ('DEPOSIT', 'WITHDRAWAL', 'TRANSFER') "
@@ -39,6 +43,10 @@ public class AccountTransaction {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	@NotNull
+	@Column(name = "transaction_id", nullable = false, length = 64)
+	private String transactionId;
 
 	@NotNull
 	@Enumerated(EnumType.STRING)
@@ -71,7 +79,17 @@ public class AccountTransaction {
 			Account fromAccount,
 			Account toAccount,
 			BigDecimal amount) {
+		this(type, fromAccount, toAccount, amount, UUID.randomUUID().toString());
+	}
+
+	public AccountTransaction(
+			AccountTransactionType type,
+			Account fromAccount,
+			Account toAccount,
+			BigDecimal amount,
+			String transactionId) {
 		this.type = type;
+		this.transactionId = transactionId;
 		this.fromAccount = fromAccount;
 		this.toAccount = toAccount;
 		this.amount = amount;
@@ -86,6 +104,10 @@ public class AccountTransaction {
 
 	public Long getId() {
 		return id;
+	}
+
+	public String getTransactionId() {
+		return transactionId;
 	}
 
 	public AccountTransactionType getType() {

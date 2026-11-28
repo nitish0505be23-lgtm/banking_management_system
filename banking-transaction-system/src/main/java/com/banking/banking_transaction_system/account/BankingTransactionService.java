@@ -3,12 +3,16 @@ package com.banking.banking_transaction_system.account;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.banking.banking_transaction_system.account.dto.AccountTransactionResponseDTO;
 import com.banking.banking_transaction_system.user.UserEntity;
 
+import org.hibernate.exception.ConstraintViolationException;
+
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,37 +21,101 @@ public class BankingTransactionService {
 
 	private final AccountRepository accountRepository;
 	private final AccountTransactionRepository transactionRepository;
+	private final TransactionAuditRepository auditRepository;
+	private final TransactionFailureRecorder failureRecorder;
 	private final AccountService accountService;
 
 	public BankingTransactionService(
 			AccountRepository accountRepository,
 			AccountTransactionRepository transactionRepository,
+			TransactionAuditRepository auditRepository,
+			TransactionFailureRecorder failureRecorder,
 			AccountService accountService) {
 		this.accountRepository = accountRepository;
 		this.transactionRepository = transactionRepository;
+		this.auditRepository = auditRepository;
+		this.failureRecorder = failureRecorder;
 		this.accountService = accountService;
 	}
 
 	@Transactional
 	public AccountTransactionResponseDTO deposit(UserEntity customer, Long accountId, BigDecimal amount) {
-		Account account = lockOwnedAccount(accountId, customer.getId());
-		ensureActive(account);
-		validateAmount(amount);
-		account.credit(amount);
-		AccountTransaction transaction = transactionRepository.saveAndFlush(
-				new AccountTransaction(AccountTransactionType.DEPOSIT, null, account, amount));
-		return AccountTransactionResponseDTO.from(transaction, account);
+		return deposit(customer, accountId, amount, null);
+	}
+
+	@Transactional
+	public AccountTransactionResponseDTO deposit(
+			UserEntity customer,
+			Long accountId,
+			BigDecimal amount,
+			String requestedTransactionId) {
+		Long customerId = customer == null ? null : customer.getId();
+		String transactionId = null;
+		try {
+			transactionId = resolveTransactionId(requestedTransactionId);
+			Account account = lockOwnedAccount(accountId, customerId);
+			ensureTransactionIdIsNew(transactionId);
+			ensureActive(account);
+			validateAmount(amount);
+			account.credit(amount);
+			AccountTransaction transaction = transactionRepository.saveAndFlush(
+					new AccountTransaction(AccountTransactionType.DEPOSIT, null, account, amount, transactionId));
+			recordSuccess(customerId, transaction, null, account.getId());
+			return AccountTransactionResponseDTO.from(transaction, account);
+		}
+		catch (RuntimeException failure) {
+			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			recordFailure(
+					customerId,
+					AccountTransactionType.DEPOSIT,
+					failureTransactionId(transactionId == null ? requestedTransactionId : transactionId),
+					null,
+					accountId,
+					null,
+					amount,
+					reportedFailure);
+			throw reportedFailure;
+		}
 	}
 
 	@Transactional
 	public AccountTransactionResponseDTO withdraw(UserEntity customer, Long accountId, BigDecimal amount) {
-		Account account = lockOwnedAccount(accountId, customer.getId());
-		ensureActive(account);
-		validateAmount(amount);
-		account.debit(amount);
-		AccountTransaction transaction = transactionRepository.saveAndFlush(
-				new AccountTransaction(AccountTransactionType.WITHDRAWAL, account, null, amount));
-		return AccountTransactionResponseDTO.from(transaction, account);
+		return withdraw(customer, accountId, amount, null);
+	}
+
+	@Transactional
+	public AccountTransactionResponseDTO withdraw(
+			UserEntity customer,
+			Long accountId,
+			BigDecimal amount,
+			String requestedTransactionId) {
+		Long customerId = customer == null ? null : customer.getId();
+		String transactionId = null;
+		try {
+			transactionId = resolveTransactionId(requestedTransactionId);
+			Account account = lockOwnedAccount(accountId, customerId);
+			ensureTransactionIdIsNew(transactionId);
+			ensureActive(account);
+			validateAmount(amount);
+			account.debit(amount);
+			AccountTransaction transaction = transactionRepository.saveAndFlush(
+					new AccountTransaction(AccountTransactionType.WITHDRAWAL, account, null, amount, transactionId));
+			recordSuccess(customerId, transaction, account.getId(), null);
+			return AccountTransactionResponseDTO.from(transaction, account);
+		}
+		catch (RuntimeException failure) {
+			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			recordFailure(
+					customerId,
+					AccountTransactionType.WITHDRAWAL,
+					failureTransactionId(transactionId == null ? requestedTransactionId : transactionId),
+					accountId,
+					null,
+					null,
+					amount,
+					reportedFailure);
+			throw reportedFailure;
+		}
 	}
 
 	@Transactional
@@ -56,34 +124,69 @@ public class BankingTransactionService {
 			Long sourceAccountId,
 			String destinationAccountNumber,
 			BigDecimal amount) {
-		Long customerId = customer.getId();
-		Long sourceId = accountRepository.findIdByIdAndCustomer_Id(sourceAccountId, customerId)
-				.orElseThrow(AccountNotFoundException::new);
-		Long destinationId = accountRepository.findIdByAccountNumber(destinationAccountNumber)
-				.orElseThrow(AccountNotFoundException::new);
-		if (sourceId.equals(destinationId)) {
-			throw new InvalidBankingOperationException("Choose a different destination account.");
-		}
+		return transfer(customer, sourceAccountId, destinationAccountNumber, amount, null);
+	}
 
-		List<Long> lockOrder = sourceId < destinationId
-				? List.of(sourceId, destinationId)
-				: List.of(destinationId, sourceId);
-		Map<Long, Account> lockedAccounts = accountRepository.findAllByIdForUpdate(lockOrder).stream()
-				.collect(Collectors.toMap(Account::getId, Function.identity()));
-		Account source = lockedAccounts.get(sourceId);
-		Account destination = lockedAccounts.get(destinationId);
-		if (source == null || destination == null) {
-			throw new AccountNotFoundException();
-		}
+	@Transactional
+	public AccountTransactionResponseDTO transfer(
+			UserEntity customer,
+			Long sourceAccountId,
+			String destinationAccountNumber,
+			BigDecimal amount,
+			String requestedTransactionId) {
+		Long customerId = customer == null ? null : customer.getId();
+		Long destinationId = null;
+		String transactionId = null;
+		try {
+			transactionId = resolveTransactionId(requestedTransactionId);
+			Long sourceId = accountRepository.findIdByIdAndCustomer_Id(sourceAccountId, customerId)
+					.orElseThrow(AccountNotFoundException::new);
+			destinationId = accountRepository.findIdByAccountNumber(destinationAccountNumber)
+					.orElseThrow(AccountNotFoundException::new);
+			if (sourceId.equals(destinationId)) {
+				throw new InvalidBankingOperationException("Choose a different destination account.");
+			}
 
-		ensureActive(source);
-		ensureActive(destination);
-		validateAmount(amount);
-		source.debit(amount);
-		destination.credit(amount);
-		AccountTransaction transaction = transactionRepository.saveAndFlush(
-				new AccountTransaction(AccountTransactionType.TRANSFER, source, destination, amount));
-		return AccountTransactionResponseDTO.from(transaction, source);
+			List<Long> lockOrder = sourceId < destinationId
+					? List.of(sourceId, destinationId)
+					: List.of(destinationId, sourceId);
+			Map<Long, Account> lockedAccounts = accountRepository.findAllByIdForUpdate(lockOrder).stream()
+					.collect(Collectors.toMap(Account::getId, Function.identity()));
+			Account source = lockedAccounts.get(sourceId);
+			Account destination = lockedAccounts.get(destinationId);
+			if (source == null || destination == null) {
+				throw new AccountNotFoundException();
+			}
+
+			ensureTransactionIdIsNew(transactionId);
+			ensureActive(source);
+			ensureActive(destination);
+			validateAmount(amount);
+			source.debit(amount);
+			destination.credit(amount);
+			AccountTransaction transaction = transactionRepository.saveAndFlush(
+					new AccountTransaction(
+							AccountTransactionType.TRANSFER,
+							source,
+							destination,
+							amount,
+							transactionId));
+			recordSuccess(customerId, transaction, source.getId(), destination.getId());
+			return AccountTransactionResponseDTO.from(transaction, source);
+		}
+		catch (RuntimeException failure) {
+			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			recordFailure(
+					customerId,
+					AccountTransactionType.TRANSFER,
+					failureTransactionId(transactionId == null ? requestedTransactionId : transactionId),
+					sourceAccountId,
+					destinationId,
+					destinationAccountNumber,
+					amount,
+					reportedFailure);
+			throw reportedFailure;
+		}
 	}
 
 	@Transactional(readOnly = true)
@@ -110,6 +213,79 @@ public class BankingTransactionService {
 		if (amount == null || amount.signum() <= 0 || amount.scale() > 2
 				|| amount.precision() - amount.scale() > 17) {
 			throw new InvalidBankingOperationException("Enter an amount greater than zero with at most two decimals.");
+		}
+	}
+
+	private String resolveTransactionId(String requestedTransactionId) {
+		if (requestedTransactionId == null) {
+			return UUID.randomUUID().toString();
+		}
+		if (requestedTransactionId.isBlank() || requestedTransactionId.length() > 64) {
+			throw new InvalidBankingOperationException("Transaction ID must contain between 1 and 64 characters.");
+		}
+		return requestedTransactionId;
+	}
+
+	private String failureTransactionId(String requestedTransactionId) {
+		if (requestedTransactionId == null || requestedTransactionId.length() <= 64) {
+			return requestedTransactionId;
+		}
+		return requestedTransactionId.substring(0, 64);
+	}
+
+	private void ensureTransactionIdIsNew(String transactionId) {
+		if (transactionRepository.existsByTransactionId(transactionId)) {
+			throw new DuplicateTransactionException();
+		}
+	}
+
+	private RuntimeException normalizeDuplicateFailure(RuntimeException failure) {
+		if (failure instanceof DataIntegrityViolationException) {
+			for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+				if (cause instanceof ConstraintViolationException constraintViolation
+						&& "uk_account_transactions_transaction_id".equals(constraintViolation.getConstraintName())) {
+					return new DuplicateTransactionException();
+				}
+			}
+		}
+		return failure;
+	}
+
+	private void recordSuccess(
+			Long customerId,
+			AccountTransaction transaction,
+			Long fromAccountId,
+			Long toAccountId) {
+		auditRepository.saveAndFlush(new TransactionAudit(
+				customerId,
+				transaction,
+				transaction.getType(),
+				fromAccountId,
+				toAccountId));
+	}
+
+	private void recordFailure(
+			Long customerId,
+			AccountTransactionType type,
+			String transactionId,
+			Long fromAccountId,
+			Long toAccountId,
+			String destinationAccountNumber,
+			BigDecimal amount,
+			RuntimeException failure) {
+		try {
+			failureRecorder.record(
+					customerId,
+					type,
+					transactionId,
+					fromAccountId,
+					toAccountId,
+					destinationAccountNumber,
+					amount,
+					failure);
+		}
+		catch (RuntimeException recordingFailure) {
+			failure.addSuppressed(recordingFailure);
 		}
 	}
 }

@@ -27,9 +27,26 @@ then npm run dev
 
 #The frontend runs on port 5173 and the backend on port 8080.
 
+## Transaction tests and performance simulation
+
+Run the JUnit 5 backend tests against the configured PostgreSQL database:
+
+
+cd D:\newgenproject\banking-transaction-system
+.\mvnw.cmd test
+
+
+The 50,000-transaction-per-workload simulation is opt-in and is not run by the normal test command. Run it against a dedicated PostgreSQL database with in terminal with cmd :   
+
+
+.\mvnw.cmd -Dtest=TransactionPerformanceSimulationTest -DrunPerformanceSimulation=true test
+
+
+It compares 1, 5, 10, and 20 workers and writes `target/performance-summary.md`. Each workload executes at least 50,000 transactions.
+
 ## Banking dashboard and APIs
 
-After signup or login, the React dashboard shows the customer's accounts and balance, supports opening another account, and lists recent activity. It also provides demo deposits and withdrawals and internal transfers by recipient account number. Deposits create test funds in the local ledger; no real money is moved and no external payment provider is connected so far .
+After signup or login, the React dashboard shows the customer's accounts and balance, supports opening another account. It also provides demo deposits and withdrawals. Deposits create test funds in the local  no real money is moved and no external payment provider is connected so far .......
 
 Signup returns the customer information and the automatically created account. Authenticated customers can call:
 
@@ -46,7 +63,7 @@ Signup returns the customer information and the automatically created account. A
 | POST | `/api/accounts/{accountId}/withdraw` | Withdraw demo funds |
 | POST | `/api/transfers` | Transfer funds between BANKFLOW accounts |
 
-These endpoints derive the customer from the authenticated Spring Security session. Account IDs used for account operations are checked against the signed-in customer; transfers can only debit an account owned by the sender. The current authentication implementation uses session cookies, not JWT.
+
 
 So far this is done the next step is to test all the given parameters in the ppt shows in meeting.....!!
 

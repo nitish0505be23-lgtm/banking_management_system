@@ -190,7 +190,7 @@ export default function AccountDashboard({ user }) {
         </div>
 
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Demo banking only: deposits add test funds to this local ledger. No real money or external payment provider is involved.
+          Demo banking only: deposits add test money to this local system. There is no real money or external payment provider is involved in this project.
         </div>
 
         {(error || success) && (
@@ -235,7 +235,7 @@ export default function AccountDashboard({ user }) {
         ) : accounts.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="font-display text-lg font-bold text-ink">No account found</h2>
-            <p className="mt-2 text-sm text-slate-500">Open an account to start using the demo banking features.</p>
+            <p className="mt-2 text-sm text-slate-500">Open an account to start...</p>
           </div>
         ) : account ? (
           <>
@@ -303,8 +303,8 @@ export default function AccountDashboard({ user }) {
                     );
                   }}
                 >
-                  <h2 className="font-display text-base font-bold text-ink">Withdraw demo funds</h2>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">Withdrawals cannot exceed the available balance.</p>
+                  <h2 className="font-display text-base font-bold text-ink">Withdraw from account</h2>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">Withdrawals cannot exceed from the available balance.</p>
                   <label className="mt-4 block text-xs font-semibold text-slate-600">
                     Amount (INR)
                     <input

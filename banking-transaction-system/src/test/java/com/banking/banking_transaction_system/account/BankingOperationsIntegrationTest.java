@@ -1,5 +1,6 @@
 package com.banking.banking_transaction_system.account;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,6 +41,12 @@ class BankingOperationsIntegrationTest {
 
 	@Autowired
 	private AccountTransactionRepository transactionRepository;
+
+	@Autowired
+	private TransactionAuditRepository auditRepository;
+
+	@Autowired
+	private FailedTransactionRepository failedTransactionRepository;
 
 	@Test
 	void demoFundingInternalTransferAndHistoryWorkWithoutAllowingOverspending() throws Exception {
@@ -90,9 +97,16 @@ class BankingOperationsIntegrationTest {
 			mockMvc.perform(get("/api/accounts/{accountId}", senderAccount.getId()).session(senderSession))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.balance").value(350.0));
+			assertEquals(3, auditRepository.findAllByCustomerId(sender.getId()).size());
 			mockMvc.perform(get("/api/accounts/{accountId}", recipientAccount.getId()).session(recipientSession))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.balance").value(125.0));
+			TransactionAudit transferAudit = auditRepository.findAllByCustomerId(sender.getId()).stream()
+					.filter(audit -> audit.getTransactionType() == AccountTransactionType.TRANSFER)
+					.findFirst()
+					.orElseThrow();
+			assertEquals(senderAccount.getId(), transferAudit.getFromAccountId());
+			assertEquals(recipientAccount.getId(), transferAudit.getToAccountId());
 			mockMvc.perform(get("/api/accounts/{accountId}/transactions", senderAccount.getId())
 					.session(senderSession))
 					.andExpect(status().isOk())
@@ -114,6 +128,7 @@ class BankingOperationsIntegrationTest {
 			mockMvc.perform(get("/api/accounts/{accountId}", senderAccount.getId()).session(senderSession))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.balance").value(350.0));
+			assertEquals(1, failedTransactionRepository.findAllByCustomerId(sender.getId()).size());
 
 			mockMvc.perform(post("/api/accounts/{accountId}/withdraw", senderAccount.getId())
 					.session(recipientSession)
@@ -121,6 +136,7 @@ class BankingOperationsIntegrationTest {
 					.contentType(MediaType.APPLICATION_JSON)
 					.content("{\"amount\":1.00}"))
 					.andExpect(status().isNotFound());
+			assertEquals(1, failedTransactionRepository.findAllByCustomerId(recipient.getId()).size());
 		}
 		finally {
 			deleteCustomerAndAccounts(sender);
@@ -147,6 +163,8 @@ class BankingOperationsIntegrationTest {
 		if (customer == null) {
 			return;
 		}
+		auditRepository.deleteAll(auditRepository.findAllByCustomerId(customer.getId()));
+		failedTransactionRepository.deleteAll(failedTransactionRepository.findAllByCustomerId(customer.getId()));
 		List<Account> accounts = accountRepository
 				.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(customer.getId());
 		Set<Long> transactionIds = new HashSet<>();

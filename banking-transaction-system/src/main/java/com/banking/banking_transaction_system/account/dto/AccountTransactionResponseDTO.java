@@ -9,6 +9,7 @@ import com.banking.banking_transaction_system.account.AccountTransactionType;
 
 public record AccountTransactionResponseDTO(
 		Long id,
+		String transactionId,
 		AccountTransactionType type,
 		String direction,
 		BigDecimal amount,
@@ -21,6 +22,7 @@ public record AccountTransactionResponseDTO(
 		Account counterparty = debit ? transaction.getToAccount() : transaction.getFromAccount();
 		return new AccountTransactionResponseDTO(
 				transaction.getId(),
+				transaction.getTransactionId(),
 				transaction.getType(),
 				debit ? "DEBIT" : "CREDIT",
 				transaction.getAmount(),

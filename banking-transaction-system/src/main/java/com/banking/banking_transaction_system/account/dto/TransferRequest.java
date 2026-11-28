@@ -11,5 +11,6 @@ import jakarta.validation.constraints.Size;
 public record TransferRequest(
 		@NotNull Long sourceAccountId,
 		@NotBlank @Size(max = 20) String destinationAccountNumber,
-		@NotNull @DecimalMin("0.01") @Digits(integer = 17, fraction = 2) BigDecimal amount) {
+		@NotNull @DecimalMin("0.01") @Digits(integer = 17, fraction = 2) BigDecimal amount,
+		@Size(max = 64) String transactionId) {
 }

@@ -84,7 +84,7 @@ public class AccountController {
 			@AuthenticationPrincipal UserEntity customer,
 			@PathVariable Long accountId,
 			@Valid @RequestBody MoneyMovementRequest request) {
-		return transactionService.deposit(customer, accountId, request.amount());
+		return transactionService.deposit(customer, accountId, request.amount(), request.transactionId());
 	}
 
 	@PostMapping("/{accountId}/withdraw")
@@ -93,6 +93,6 @@ public class AccountController {
 			@AuthenticationPrincipal UserEntity customer,
 			@PathVariable Long accountId,
 			@Valid @RequestBody MoneyMovementRequest request) {
-		return transactionService.withdraw(customer, accountId, request.amount());
+		return transactionService.withdraw(customer, accountId, request.amount(), request.transactionId());
 	}
 }

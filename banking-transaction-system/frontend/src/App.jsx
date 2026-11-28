@@ -331,7 +331,7 @@ function DashboardPreview({ sessionLoading, onOpenAuth }) {
             <h1 className="font-display text-[42px] font-extrabold leading-[1.08] tracking-[-0.055em] text-ink sm:text-[55px] lg:text-[61px]">
               Banking System...
               <span className="mt-1 block bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 bg-clip-text text-transparent">
-            Build for your financial operations    
+            Build for your Transaction needs    
               </span>
             </h1>
         

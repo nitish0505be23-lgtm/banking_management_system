@@ -101,3 +101,27 @@ BEGIN
 	END IF;
 END
 $$;
+@@
+
+DO $$
+BEGIN
+	IF to_regclass('account_transactions') IS NOT NULL THEN
+		ALTER TABLE account_transactions
+			ADD COLUMN IF NOT EXISTS transaction_id VARCHAR(64);
+		UPDATE account_transactions
+		SET transaction_id = 'legacy-' || id
+		WHERE transaction_id IS NULL;
+		ALTER TABLE account_transactions
+			ALTER COLUMN transaction_id SET NOT NULL;
+		IF NOT EXISTS (
+			SELECT 1
+			FROM pg_constraint
+			WHERE conname = 'uk_account_transactions_transaction_id'
+				AND conrelid = 'account_transactions'::regclass
+		) THEN
+			ALTER TABLE account_transactions
+				ADD CONSTRAINT uk_account_transactions_transaction_id UNIQUE (transaction_id);
+		END IF;
+	END IF;
+END
+$$;
