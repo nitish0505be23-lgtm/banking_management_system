@@ -3,7 +3,11 @@ package com.banking.banking_transaction_system.account;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import jakarta.persistence.LockModeType;
 
 import org.springframework.data.jpa.repository.Lock;
@@ -29,6 +33,38 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 	Optional<Long> findIdByAccountNumber(@Param("accountNumber") String accountNumber);
 
 	boolean existsByAccountNumber(String accountNumber);
+
+	long countByCustomer_Id(Long customerId);
+
+	@EntityGraph(attributePaths = "customer")
+	@Query("""
+			select account from Account account join account.customer customer
+			where (:search = '' or lower(account.accountNumber) like lower(concat('%', :search, '%'))
+				or lower(customer.fullName) like lower(concat('%', :search, '%'))
+				or cast(account.id as string) = :search)
+			and (:status is null or account.status = :status)
+			and (:type is null or account.accountType = :type)
+			order by account.createdAt desc
+			""")
+	Page<Account> searchAdminAccounts(
+			@Param("search") String search,
+			@Param("status") AccountStatus status,
+			@Param("type") AccountType type,
+			Pageable pageable);
+
+	@Query(value = """
+			SELECT CAST(created_at AS date) AS day, COUNT(*) AS record_count
+			FROM accounts
+			WHERE created_at >= :since
+			GROUP BY CAST(created_at AS date)
+			ORDER BY day
+			""", nativeQuery = true)
+	List<DailyAccountProjection> dailyAccountsSince(@Param("since") LocalDateTime since);
+
+	interface DailyAccountProjection {
+		java.time.LocalDate getDay();
+		long getRecordCount();
+	}
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select account from Account account where account.id = :accountId")

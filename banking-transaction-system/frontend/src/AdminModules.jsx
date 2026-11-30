@@ -1,0 +1,269 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Download, Eye, LockKeyhole, RefreshCw, Search, ShieldCheck, UnlockKeyhole } from "lucide-react";
+import {
+  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
+import {
+  changeAdminPassword,
+  getAdminAccounts,
+  getAdminAccountTransactions,
+  getAdminAnalytics,
+  getAdminAuditLogs,
+  getAdminProfile,
+  getAdminTransactions,
+  getAdminUser,
+  getAdminUsers,
+  updateAdminAccountStatus,
+  updateAdminUserStatus,
+} from "./adminApi.js";
+
+const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+const dateTime = (value) => value ? new Date(value).toLocaleString() : "—";
+const dateOnly = (value) => value ? new Date(value).toLocaleDateString() : "—";
+
+function PageFrame({ title, description, children }) {
+  return <section className="space-y-5"><div><h2 className="text-xl font-bold text-slate-900">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p></div>{children}</section>;
+}
+
+function DataTable({ title, description, load, columns, filterOptions, dateFilters = false, actions, renderDetails }) {
+  const [searchParams] = useSearchParams();
+  const routeSearch = searchParams.get("search") || "";
+  const [search, setSearch] = useState(routeSearch);
+  const [filter, setFilter] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [page, setPage] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setSearch(routeSearch);
+    setPage(0);
+  }, [routeSearch]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const selectedFilter = filterOptions?.find((option) => option.value === filter);
+    load({
+      search: search || undefined,
+      status: selectedFilter?.kind === "type" ? undefined : filter || undefined,
+      type: selectedFilter?.kind === "type" ? filter : undefined,
+      from: from || undefined,
+      to: to || undefined,
+      page,
+      size: 10,
+    })
+      .then((data) => { if (active) { setResult(data); setError(""); } })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filter, from, load, page, refresh, search, to]);
+
+  const rows = result?.content || [];
+  const totalPages = result?.totalPages || 0;
+  async function performAction(item) {
+    if (!actions || busy) return;
+    setBusy(true);
+    try {
+      await actions.run(item);
+      setRefresh((value) => value + 1);
+    } catch (actionError) {
+      setError(actionError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PageFrame title={title} description={description}>
+      <div className="admin-card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center lg:justify-between">
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-slate-400 lg:w-72">
+            <Search size={15} /><input className="w-full text-xs text-slate-700 outline-none" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search records..." value={search} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {filterOptions?.length > 0 && <select className="admin-filter" onChange={(event) => { setFilter(event.target.value); setPage(0); }} value={filter}><option value="">All {title.toLowerCase()}</option>{filterOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
+            {dateFilters && <><input aria-label="From date" className="admin-filter" onChange={(event) => { setFrom(event.target.value); setPage(0); }} type="date" value={from} /><input aria-label="To date" className="admin-filter" onChange={(event) => { setTo(event.target.value); setPage(0); }} type="date" value={to} /></>}
+            <button aria-label="Refresh" className="admin-secondary-button" onClick={() => setRefresh((value) => value + 1)} type="button"><RefreshCw size={14} /></button>
+          </div>
+        </div>
+        {error && <p className="m-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">{error}</p>}
+        <div className="overflow-x-auto">
+          <table className="admin-table min-w-[700px]">
+            <thead><tr>{columns.map((column) => <th key={column.label}>{column.label}</th>)}{(actions || renderDetails) && <th>Actions</th>}</tr></thead>
+            <tbody>
+              {loading ? <tr><td className="py-12 text-center text-slate-400" colSpan={columns.length + 1}>Loading records…</td></tr>
+                : rows.length ? rows.map((item) => <tr key={item.id}>
+                  {columns.map((column) => <td key={column.label}>{column.render(item)}</td>)}
+                  {(actions || renderDetails) && <td><div className="flex items-center gap-2">
+                    {renderDetails && <button className="admin-action-button" onClick={() => setSelected(item)} type="button"><Eye size={14} /> View</button>}
+                    {actions && <button className="admin-action-button" disabled={busy} onClick={() => performAction(item)} type="button">{actions.label(item)}</button>}
+                  </div></td>}
+                </tr>) : <tr><td className="py-12 text-center text-slate-400" colSpan={columns.length + 1}>No matching records.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-[11px] text-slate-500">
+          <span>{numberText(result?.totalElements || 0)} records</span>
+          <div className="flex items-center gap-2"><button className="admin-action-button" disabled={page === 0 || loading} onClick={() => setPage((value) => value - 1)} type="button">Previous</button><span>Page {page + 1} of {Math.max(totalPages, 1)}</span><button className="admin-action-button" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((value) => value + 1)} type="button">Next</button></div>
+        </div>
+      </div>
+      {selected && renderDetails && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <div className="admin-card max-h-[85vh] w-full max-w-3xl overflow-auto p-5 sm:p-7">
+          <div className="flex items-center justify-between"><h3 className="font-bold text-slate-900">Record details</h3><button className="admin-action-button" onClick={() => setSelected(null)} type="button">Close</button></div>
+          {renderDetails(selected)}
+        </div>
+      </div>}
+    </PageFrame>
+  );
+}
+
+const numberText = (value) => new Intl.NumberFormat().format(value);
+
+function UserDetails({ user }) {
+  const [details, setDetails] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { getAdminUser(user.id).then(setDetails).catch((requestError) => setError(requestError.message)); }, [user.id]);
+  if (error) return <p className="mt-4 text-sm text-rose-600">{error}</p>;
+  if (!details) return <p className="mt-4 text-sm text-slate-500">Loading linked accounts and activity…</p>;
+  return <div className="mt-5 space-y-5 text-xs">
+    <p>{details.user.fullName} · {details.user.email} · {details.user.status} · Registered {dateOnly(details.user.registeredAt)}</p>
+    <div><h4 className="font-bold">Linked accounts</h4><div className="mt-2 space-y-2">{details.accounts.map((account) => <p className="rounded-lg bg-slate-50 p-3" key={account.id}>{account.accountNumber} · {account.type} · {money.format(account.balance)} · {account.status}</p>)}</div></div>
+    <div><h4 className="font-bold">Transactions</h4><div className="mt-2 space-y-2">{details.transactions.map((transaction) => <p className="rounded-lg bg-slate-50 p-3" key={`${transaction.id}-${transaction.timestamp}`}>{transaction.id} · {transaction.type} · {money.format(transaction.amount)} · {transaction.status} · {dateTime(transaction.timestamp)}</p>)}</div></div>
+  </div>;
+}
+
+export function UsersPage() {
+  return <DataTable title="Users" description="Search, review and suspend customer accounts." load={getAdminUsers}
+    filterOptions={[{ value: "ACTIVE", label: "Active" }, { value: "SUSPENDED", label: "Suspended" }]}
+    columns={[
+      { label: "Customer", render: (item) => <><b>{item.fullName}</b><span className="block text-[10px] text-slate-400">{item.email}</span></> },
+      { label: "User ID", render: (item) => item.id },
+      { label: "Role", render: (item) => item.role },
+      { label: "Accounts", render: (item) => item.accounts },
+      { label: "Registered", render: (item) => dateOnly(item.registeredAt) },
+      { label: "Status", render: (item) => <span className={item.status === "ACTIVE" ? "admin-status-success" : "admin-status-failed"}>{item.status}</span> },
+    ]}
+    actions={{ label: (item) => item.status === "ACTIVE" ? <><LockKeyhole size={13} /> Suspend</> : <><UnlockKeyhole size={13} /> Activate</>, run: (item) => updateAdminUserStatus(item.id, item.status !== "ACTIVE") }}
+    renderDetails={(item) => <UserDetails user={item} />}
+  />;
+}
+
+export function AccountsPage() {
+  const [transactions, setTransactions] = useState(null);
+  return <DataTable title="Accounts" description="Review balances, account types and account status." load={getAdminAccounts}
+    filterOptions={[{ value: "ACTIVE", label: "Active" }, { value: "BLOCKED", label: "Frozen" }, { value: "SAVINGS", label: "Savings", kind: "type" }, { value: "CURRENT", label: "Current", kind: "type" }]}
+    columns={[
+      { label: "Account", render: (item) => <><b>{item.accountNumber}</b><span className="block text-[10px] text-slate-400">ID {item.id}</span></> },
+      { label: "Holder", render: (item) => <>{item.holder}<span className="block text-[10px] text-slate-400">{item.email}</span></> },
+      { label: "Type", render: (item) => item.type },
+      { label: "Balance", render: (item) => money.format(item.balance) },
+      { label: "Status", render: (item) => item.status },
+      { label: "Opened", render: (item) => dateOnly(item.openedAt) },
+    ]}
+    actions={{ label: (item) => item.status === "BLOCKED" ? <><UnlockKeyhole size={13} /> Unfreeze</> : <><LockKeyhole size={13} /> Freeze</>, run: (item) => updateAdminAccountStatus(item.id, item.status === "BLOCKED" ? "ACTIVE" : "BLOCKED") }}
+    renderDetails={(item) => <AccountTransactions account={item} />}
+  />;
+}
+
+function AccountTransactions({ account }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { getAdminAccountTransactions(account.id).then(setRows).catch((requestError) => setError(requestError.message)); }, [account.id]);
+  return <div className="mt-4"><h4 className="font-semibold">{account.accountNumber} transaction history</h4>{error ? <p className="mt-2 text-rose-600">{error}</p> : rows ? rows.map((row) => <p className="mt-2 rounded-lg bg-slate-50 p-3" key={`${row.id}-${row.timestamp}`}>{row.type} · {money.format(row.amount)} · {row.status} · {dateTime(row.timestamp)}</p>) : <p className="mt-2 text-slate-500">Loading…</p>}</div>;
+}
+
+export function TransactionsPage() {
+  const [searchParams] = useSearchParams();
+  const routeSearch = searchParams.get("search") || "";
+  const [search, setSearch] = useState(routeSearch);
+  const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setSearch(routeSearch);
+    setPage(0);
+  }, [routeSearch]);
+  useEffect(() => { getAdminTransactions({ search: search || undefined, type: type || undefined, status: status || undefined, from: from || undefined, to: to || undefined, page, size: 10 }).then(setData).catch((requestError) => setError(requestError.message)); }, [search, type, status, from, to, page]);
+  const rows = [...(data?.successful?.content || []), ...(data?.failed?.content || [])].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  function exportRows() {
+    const csv = [["ID", "Type", "Sender", "Receiver", "Amount", "Timestamp", "Status"], ...rows.map((row) => [row.id, row.type, row.sender || row.senderAccount || "", row.receiver || row.receiverAccount || "", row.amount, row.timestamp, row.status])]
+      .map((row) => row.map((field) => `"${String(field ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "bankflow-transactions.csv"; link.click(); URL.revokeObjectURL(url);
+  }
+  return <PageFrame title="Transactions" description="Monitor successful and failed transaction attempts.">
+    <div className="admin-card overflow-hidden">
+      <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+        <input className="admin-filter min-w-48" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search ID, name or account" value={search} />
+        <select className="admin-filter" onChange={(event) => { setType(event.target.value); setPage(0); }} value={type}><option value="">All types</option><option>DEPOSIT</option><option>WITHDRAWAL</option><option>TRANSFER</option></select>
+        <select className="admin-filter" onChange={(event) => { setStatus(event.target.value); setPage(0); }} value={status}><option value="">All statuses</option><option value="SUCCESS">Successful</option><option value="FAILED">Failed</option></select>
+        <input className="admin-filter" onChange={(event) => { setFrom(event.target.value); setPage(0); }} type="date" value={from} />
+        <input className="admin-filter" onChange={(event) => { setTo(event.target.value); setPage(0); }} type="date" value={to} />
+        <button className="admin-secondary-button" onClick={exportRows} type="button"><Download size={14} /> Export CSV</button>
+      </div>
+      {error && <p className="m-4 text-xs text-rose-600">{error}</p>}
+      <div className="overflow-x-auto"><table className="admin-table min-w-[850px]"><thead><tr><th>Transaction</th><th>Type</th><th>Sender</th><th>Receiver</th><th>Amount</th><th>Time</th><th>Status</th></tr></thead><tbody>
+        {rows.map((row) => <tr key={`${row.status}-${row.id}-${row.timestamp}`}><td>{row.id}</td><td>{row.type}</td><td>{row.sender || row.senderAccount || "—"}</td><td>{row.receiver || row.receiverAccount || "—"}</td><td>{row.amount == null ? "—" : money.format(row.amount)}</td><td>{dateTime(row.timestamp)}</td><td><span className={row.status === "SUCCESS" ? "admin-status-success" : "admin-status-failed"}>{row.status}</span></td></tr>)}
+        {!rows.length && data && <tr><td className="py-10 text-center text-slate-400" colSpan="7">No transactions match these filters.</td></tr>}
+      </tbody></table></div>
+      <div className="flex items-center justify-between border-t border-slate-100 p-4 text-xs text-slate-500"><span>{numberText((data?.successful?.totalElements || 0) + (data?.failed?.totalElements || 0))} matching attempts</span><div className="flex gap-2"><button className="admin-action-button" disabled={!page} onClick={() => setPage((value) => value - 1)} type="button">Previous</button><span>Page {page + 1}</span><button className="admin-action-button" disabled={rows.length < 10} onClick={() => setPage((value) => value + 1)} type="button">Next</button></div></div>
+    </div>
+  </PageFrame>;
+}
+
+export function AnalyticsPage() {
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { getAdminAnalytics(days).then(setData).catch((requestError) => setError(requestError.message)); }, [days]);
+  return <PageFrame title="Analytics & reports" description="Daily customer, account and transaction activity from persisted banking data.">
+    <div className="flex justify-end"><select className="admin-filter" onChange={(event) => setDays(Number(event.target.value))} value={days}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
+    {error && <p className="admin-card p-4 text-sm text-rose-600">{error}</p>}
+    <div className="grid gap-5 lg:grid-cols-2">
+      <article className="admin-card p-5"><h3 className="text-sm font-bold">Transactions and volume</h3><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={data?.daily || []}><CartesianGrid stroke="#eef1f5" /><XAxis dataKey="date" tickFormatter={dateOnly} /><YAxis /><Tooltip /><Legend /><Bar dataKey="transactions" fill="#0d9b72" name="Transactions" /><Bar dataKey="volume" fill="#8bbfaf" name="Volume (INR)" /></BarChart></ResponsiveContainer></div></article>
+      <article className="admin-card p-5"><h3 className="text-sm font-bold">Customer and account growth</h3><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={data?.daily || []}><CartesianGrid stroke="#eef1f5" /><XAxis dataKey="date" tickFormatter={dateOnly} /><YAxis /><Tooltip /><Legend /><Line dataKey="newUsers" stroke="#3677df" name="New users" /><Line dataKey="newAccounts" stroke="#df9b36" name="New accounts" /></LineChart></ResponsiveContainer></div></article>
+    </div>
+    {!data && !error && <div className="admin-card p-6 text-sm text-slate-500">Loading analytics…</div>}
+  </PageFrame>;
+}
+
+export function AuditLogsPage() {
+  return <DataTable title="Audit logs" description="Search administrative actions recorded by the backend." load={getAdminAuditLogs}
+    columns={[{ label: "When", render: (item) => dateTime(item.timestamp) }, { label: "Actor", render: (item) => item.actor }, { label: "Action", render: (item) => item.action }, { label: "Record", render: (item) => `${item.entityType} ${item.entityId}` }, { label: "Description", render: (item) => item.description }]} />;
+}
+
+export function SettingsPage() {
+  const [profile, setProfile] = useState(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getAdminProfile().then(setProfile).catch((requestError) => setError(requestError.message)); }, []);
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try { await changeAdminPassword({ currentPassword, newPassword }); setCurrentPassword(""); setNewPassword(""); setMessage("Password updated."); }
+    catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  return <PageFrame title="Settings" description="Review your administrator profile and update your password.">
+    {profile && <article className="admin-card max-w-2xl p-6"><h3 className="font-bold">Administrator profile</h3><dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2"><div><dt className="text-slate-400">Name</dt><dd className="mt-1 font-semibold">{profile.fullName}</dd></div><div><dt className="text-slate-400">Email</dt><dd className="mt-1 font-semibold">{profile.email}</dd></div><div><dt className="text-slate-400">Role</dt><dd className="mt-1 inline-flex items-center gap-1 font-semibold"><ShieldCheck size={14} />{profile.role}</dd></div></dl></article>}
+    <form className="admin-card max-w-2xl space-y-4 p-6" onSubmit={submit}><h3 className="font-bold">Change password</h3>
+      <label className="block text-xs font-medium text-slate-600">Current password<input className="admin-text-input" autoComplete="current-password" onChange={(event) => setCurrentPassword(event.target.value)} required type="password" value={currentPassword} /></label>
+      <label className="block text-xs font-medium text-slate-600">New password<input className="admin-text-input" autoComplete="new-password" minLength={8} maxLength={72} onChange={(event) => setNewPassword(event.target.value)} required type="password" value={newPassword} /></label>
+      {message && <p className="text-xs text-emerald-700">{message}</p>}{error && <p className="text-xs text-rose-700">{error}</p>}
+      <button className="admin-primary-button" disabled={busy} type="submit">{busy ? "Updating…" : "Update password"}</button>
+    </form>
+  </PageFrame>;
+}

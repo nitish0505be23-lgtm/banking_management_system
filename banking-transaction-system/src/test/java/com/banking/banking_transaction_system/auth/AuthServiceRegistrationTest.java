@@ -15,11 +15,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.banking.banking_transaction_system.admin.AdminAccessService;
+
 class AuthServiceRegistrationTest {
 
 	private UserRepository userRepository;
 	private AccountService accountService;
 	private PasswordEncoder passwordEncoder;
+	private AdminAccessService adminAccess;
 	private AuthService authService;
 
 	@BeforeEach
@@ -27,7 +30,8 @@ class AuthServiceRegistrationTest {
 		userRepository = mock(UserRepository.class);
 		accountService = mock(AccountService.class);
 		passwordEncoder = mock(PasswordEncoder.class);
-		authService = new AuthService(userRepository, passwordEncoder, accountService);
+		adminAccess = mock(AdminAccessService.class);
+		authService = new AuthService(userRepository, passwordEncoder, accountService, adminAccess);
 	}
 
 	@Test
@@ -56,5 +60,14 @@ class AuthServiceRegistrationTest {
 				.when(accountService).createForCustomer(any(UserEntity.class));
 
 		assertThrows(IllegalStateException.class, () -> authService.register(request));
+	}
+
+	@Test
+	void preventsPublicSignupForAllowlistedAdminEmail() {
+		SignupRequest request = new SignupRequest("Admin User", "admin@example.com", "password123");
+		when(adminAccess.isAdmin("admin@example.com")).thenReturn(true);
+
+		assertThrows(AdminEmailSignupException.class, () -> authService.register(request));
+		org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).saveAndFlush(any(UserEntity.class));
 	}
 }

@@ -24,18 +24,21 @@ public class BankingTransactionService {
 	private final TransactionAuditRepository auditRepository;
 	private final TransactionFailureRecorder failureRecorder;
 	private final AccountService accountService;
+	private final InFlightTransactionCounter inFlightTransactionCounter;
 
 	public BankingTransactionService(
 			AccountRepository accountRepository,
 			AccountTransactionRepository transactionRepository,
 			TransactionAuditRepository auditRepository,
 			TransactionFailureRecorder failureRecorder,
-			AccountService accountService) {
+			AccountService accountService,
+			InFlightTransactionCounter inFlightTransactionCounter) {
 		this.accountRepository = accountRepository;
 		this.transactionRepository = transactionRepository;
 		this.auditRepository = auditRepository;
 		this.failureRecorder = failureRecorder;
 		this.accountService = accountService;
+		this.inFlightTransactionCounter = inFlightTransactionCounter;
 	}
 
 	@Transactional
@@ -45,6 +48,15 @@ public class BankingTransactionService {
 
 	@Transactional
 	public AccountTransactionResponseDTO deposit(
+			UserEntity customer,
+			Long accountId,
+			BigDecimal amount,
+			String requestedTransactionId) {
+		return inFlightTransactionCounter.track(
+				() -> processDeposit(customer, accountId, amount, requestedTransactionId));
+	}
+
+	private AccountTransactionResponseDTO processDeposit(
 			UserEntity customer,
 			Long accountId,
 			BigDecimal amount,
@@ -89,6 +101,15 @@ public class BankingTransactionService {
 			Long accountId,
 			BigDecimal amount,
 			String requestedTransactionId) {
+		return inFlightTransactionCounter.track(
+				() -> processWithdraw(customer, accountId, amount, requestedTransactionId));
+	}
+
+	private AccountTransactionResponseDTO processWithdraw(
+			UserEntity customer,
+			Long accountId,
+			BigDecimal amount,
+			String requestedTransactionId) {
 		Long customerId = customer == null ? null : customer.getId();
 		String transactionId = null;
 		try {
@@ -129,6 +150,17 @@ public class BankingTransactionService {
 
 	@Transactional
 	public AccountTransactionResponseDTO transfer(
+			UserEntity customer,
+			Long sourceAccountId,
+			String destinationAccountNumber,
+			BigDecimal amount,
+			String requestedTransactionId) {
+		return inFlightTransactionCounter.track(
+				() -> processTransfer(
+						customer, sourceAccountId, destinationAccountNumber, amount, requestedTransactionId));
+	}
+
+	private AccountTransactionResponseDTO processTransfer(
 			UserEntity customer,
 			Long sourceAccountId,
 			String destinationAccountNumber,

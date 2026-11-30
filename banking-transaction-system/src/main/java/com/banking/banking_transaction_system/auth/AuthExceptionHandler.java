@@ -22,6 +22,11 @@ public class AuthExceptionHandler {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
 	}
 
+	@ExceptionHandler(AdminEmailSignupException.class)
+	public ResponseEntity<Map<String, String>> adminEmailSignup(AdminEmailSignupException exception) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
+	}
+
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<Map<String, String>> dataIntegrityConflict(DataIntegrityViolationException exception) {
 		return ResponseEntity.status(HttpStatus.CONFLICT)

@@ -27,6 +27,12 @@ then npm run dev
 
 #The frontend runs on port 5173 and the backend on port 8080.
 
+## Admin dashboard access
+
+The admin console is available at `http://localhost:5173/admin`. Admin API access is enforced by Spring Security and is disabled unless `ADMIN_EMAILS` is configured on the backend. Set it to a comma-separated list of email addresses belonging to trusted, existing user accounts (for example, `$env:ADMIN_EMAILS = "admin@example.com"` in PowerShell). Admin status is never selectable during public signup. The dashboard API URL defaults to the Vite `/api` proxy; set `VITE_API_BASE_URL` when connecting to a different API origin.
+
+The admin API provides dashboard metrics, searchable and paginated user/account/transaction records, user activation controls, account freeze controls, analytics, audit logs, profile details, and password changes. Admin actions are recorded in the audit log. “Active users” counts enabled (not suspended) user accounts. “Pending transactions” is a live, one-second-polled count of transaction operations currently executing on this backend instance; it is not a persistent review queue. The interface does not substitute sample banking data.
+
 ## Transaction tests and performance simulation
 
 Run the JUnit 5 backend tests against the configured PostgreSQL database:

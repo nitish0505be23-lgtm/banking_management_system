@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -90,6 +91,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
   const mobileLinks = [
     ["Home", "#home"],
     ...(user ? [["My account", "#account-overview"]] : []),
+    ...(user?.role === "ADMIN" ? [["Admin console", "/admin"]] : []),
     ...links,
   ];
 
@@ -100,6 +102,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
         <div className="hidden items-center gap-8 md:flex">
           <a className="nav-link" href="#home">Home</a>
           {user && <a className="nav-link" href="#account-overview">My account</a>}
+          {user?.role === "ADMIN" && <a className="nav-link" href="/admin">Admin console</a>}
           {links.map(([label, href]) => (
             <a className="nav-link" href={href} key={label}>{label}</a>
           ))}
@@ -520,8 +523,27 @@ function Footer() {
 export default function App() {
   const [authMode, setAuthMode] = useState(null);
   const [user, setUser] = useState(null);
+  const [adminSignInRequested, setAdminSignInRequested] = useState(false);
   const [sessionError, setSessionError] = useState("");
   const [sessionLoading, setSessionLoading] = useState(true);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("admin") === "login") {
+      setAdminSignInRequested(true);
+      setAuthMode("login");
+      navigate("/", { replace: true });
+    }
+  }, [location.search, navigate]);
+
+  useEffect(() => {
+    if (adminSignInRequested && user?.role === "ADMIN") {
+      setAuthMode(null);
+      navigate("/admin", { replace: true });
+    }
+  }, [adminSignInRequested, navigate, user]);
 
   useEffect(() => {
     let active = true;
@@ -589,6 +611,9 @@ export default function App() {
           onAuthenticated={(authenticatedUser) => {
             setUser(authenticatedUser);
             setSessionError("");
+            if (adminSignInRequested && authenticatedUser.role !== "ADMIN") {
+              setSessionError("Signed in successfully, but this account is not authorized for the admin console.");
+            }
           }}
           onClose={() => setAuthMode(null)}
           onModeChange={setAuthMode}

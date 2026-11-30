@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 
 import com.banking.banking_transaction_system.account.AccountService;
 import com.banking.banking_transaction_system.account.dto.AccountResponseDTO;
+import com.banking.banking_transaction_system.admin.AdminAccessService;
 import com.banking.banking_transaction_system.user.UserEntity;
 
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
 	private final AuthService authService;
+	private final AdminAccessService adminAccess;
 	private final AccountService accountService;
 	private final AuthenticationManager authenticationManager;
 	private final SecurityContextRepository securityContextRepository;
@@ -38,11 +40,13 @@ public class AuthController {
 
 	public AuthController(
 			AuthService authService,
+			AdminAccessService adminAccess,
 			AccountService accountService,
 			AuthenticationManager authenticationManager,
 			SecurityContextRepository securityContextRepository,
 			SessionAuthenticationStrategy sessionAuthenticationStrategy) {
 		this.authService = authService;
+		this.adminAccess = adminAccess;
 		this.accountService = accountService;
 		this.authenticationManager = authenticationManager;
 		this.securityContextRepository = securityContextRepository;
@@ -73,12 +77,13 @@ public class AuthController {
 			HttpServletResponse httpResponse) {
 		Authentication authentication = authenticate(request.email(), request.password());
 		saveAuthentication(authentication, httpRequest, httpResponse);
-		return AuthResponse.from((UserEntity) authentication.getPrincipal());
+		UserEntity user = (UserEntity) authentication.getPrincipal();
+		return AuthResponse.from(user, adminAccess.isAdmin(user.getEmail()));
 	}
 
 	@GetMapping("/me")
 	public AuthResponse currentUser(@AuthenticationPrincipal UserEntity user) {
-		return AuthResponse.from(user);
+		return AuthResponse.from(user, adminAccess.isAdmin(user.getEmail()));
 	}
 
 	@PostMapping("/logout")

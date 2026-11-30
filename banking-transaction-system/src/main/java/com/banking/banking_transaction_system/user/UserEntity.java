@@ -39,6 +39,9 @@ public class UserEntity implements UserDetails {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	@Column(nullable = false, columnDefinition = "boolean not null default true")
+	private boolean enabled = true;
+
 	protected UserEntity() {
 	}
 
@@ -65,6 +68,18 @@ public class UserEntity implements UserDetails {
 
 	public String getEmail() {
 		return email;
+	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
+	public void setEnabled(boolean enabled) {
+		this.enabled = enabled;
+	}
+
+	public void setPasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
 	}
 
 	@Override
@@ -99,6 +114,6 @@ public class UserEntity implements UserDetails {
 
 	@Override
 	public boolean isEnabled() {
-		return true;
+		return enabled;
 	}
 }
