@@ -10,6 +10,7 @@ import {
   CircleHelp,
   Clock3,
   Download,
+  FileText,
   LayoutDashboard,
   Menu,
   Search,
@@ -43,6 +44,8 @@ import {
   AccountsPage,
   AnalyticsPage,
   AuditLogsPage,
+  AccountApplicationsPage,
+  ClosureRequestsPage,
   SettingsPage,
   TransactionsPage,
   UsersPage,
@@ -52,6 +55,8 @@ const navigation = [
   { label: "Dashboard", path: "/admin", icon: LayoutDashboard, end: true },
   { label: "Users", path: "/admin/users", icon: Users },
   { label: "Accounts", path: "/admin/accounts", icon: WalletCards },
+  { label: "Account applications", path: "/admin/account-applications", icon: FileText },
+  { label: "Closure requests", path: "/admin/closure-requests", icon: Clock3 },
   { label: "Transactions", path: "/admin/transactions", icon: Activity },
   { label: "Analytics & Reports", path: "/admin/analytics", icon: Banknote },
   { label: "Audit Logs", path: "/admin/audit-logs", icon: ShieldCheck },
@@ -644,6 +649,7 @@ export function AdminRoute() {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -672,6 +678,17 @@ export function AdminRoute() {
     };
   }, [location.pathname, navigate]);
 
+  async function switchAccount() {
+    setSwitchingAccount(true);
+    try {
+      await signOut();
+      navigate("/?admin=login", { replace: true });
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : "Could not sign out.");
+      setSwitchingAccount(false);
+    }
+  }
+
   if (checking) return <div className="admin-gate">Verifying administrator session…</div>;
   if (error) {
     return (
@@ -680,6 +697,17 @@ export function AdminRoute() {
           <ShieldCheck className="mx-auto text-rose-600" size={30} />
           <h1 className="mt-4 text-lg font-bold text-slate-900">Admin access unavailable</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">{error}</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Sign-in is shared across tabs in this browser. Switching accounts here will also sign out the other tabs.
+          </p>
+          <button
+            className="admin-primary-button mx-auto mt-5"
+            disabled={switchingAccount}
+            onClick={switchAccount}
+            type="button"
+          >
+            {switchingAccount ? "Opening sign-in..." : "Sign out and sign in as admin"}
+          </button>
           <Link className="admin-secondary-button mx-auto mt-5" to="/">Return to BankFlow</Link>
         </section>
       </main>
@@ -706,6 +734,8 @@ export function AdminRoute() {
             <Route element={<DashboardOverview user={user} />} index />
             <Route element={<UsersPage />} path="users" />
             <Route element={<AccountsPage />} path="accounts" />
+            <Route element={<AccountApplicationsPage />} path="account-applications" />
+            <Route element={<ClosureRequestsPage />} path="closure-requests" />
             <Route element={<TransactionsPage />} path="transactions" />
             <Route element={<AnalyticsPage />} path="analytics" />
             <Route element={<AuditLogsPage />} path="audit-logs" />

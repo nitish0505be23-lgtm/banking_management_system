@@ -40,6 +40,9 @@ class BankingOperationsIntegrationTest {
 	private AccountRepository accountRepository;
 
 	@Autowired
+	private AccountService accountService;
+
+	@Autowired
 	private AccountTransactionRepository transactionRepository;
 
 	@Autowired
@@ -154,6 +157,8 @@ class BankingOperationsIntegrationTest {
 				.content(request))
 				.andExpect(status().isCreated())
 				.andReturn();
+		UserEntity customer = userRepository.findByEmailIgnoreCase(email).orElseThrow();
+		accountService.createForCustomer(customer);
 		MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
 		assertNotNull(session);
 		return session;

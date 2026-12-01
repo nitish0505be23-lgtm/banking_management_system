@@ -11,6 +11,9 @@ import com.banking.banking_transaction_system.account.dto.AccountTransactionResp
 import com.banking.banking_transaction_system.user.UserEntity;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BankingTransactionService {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(BankingTransactionService.class);
 
 	private final AccountRepository accountRepository;
 	private final AccountTransactionRepository transactionRepository;
@@ -63,9 +68,18 @@ public class BankingTransactionService {
 			String requestedTransactionId) {
 		Long customerId = customer == null ? null : customer.getId();
 		String transactionId = null;
+		String previousTransactionId = MDC.get("transactionId");
+		String previousAccountNumber = MDC.get("accountNumber");
+		String previousOperation = MDC.get("operation");
+		String previousService = MDC.get("service");
 		try {
+			MDC.put("operation", "DEPOSIT");
+			MDC.put("service", getClass().getSimpleName());
 			transactionId = resolveTransactionId(requestedTransactionId);
+			MDC.put("transactionId", logSafe(transactionId));
 			Account account = lockOwnedAccount(accountId, customerId);
+			MDC.put("accountNumber", account.getAccountNumber());
+			LOGGER.info("event=operation_started");
 			ensureTransactionIdIsNew(transactionId);
 			ensureActive(account);
 			validateAmount(amount);
@@ -73,10 +87,13 @@ public class BankingTransactionService {
 			AccountTransaction transaction = transactionRepository.saveAndFlush(
 					new AccountTransaction(AccountTransactionType.DEPOSIT, null, account, amount, transactionId));
 			recordSuccess(customerId, transaction, null, account.getId());
+			LOGGER.info("event=operation_completed status=SUCCESS");
 			return AccountTransactionResponseDTO.from(transaction, account);
 		}
 		catch (RuntimeException failure) {
 			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			LOGGER.error("event=operation_completed status=FAILED errorType={}",
+					reportedFailure.getClass().getSimpleName(), reportedFailure);
 			recordFailure(
 					customerId,
 					AccountTransactionType.DEPOSIT,
@@ -87,6 +104,12 @@ public class BankingTransactionService {
 					amount,
 					reportedFailure);
 			throw reportedFailure;
+		}
+		finally {
+			restoreMdc("transactionId", previousTransactionId);
+			restoreMdc("accountNumber", previousAccountNumber);
+			restoreMdc("operation", previousOperation);
+			restoreMdc("service", previousService);
 		}
 	}
 
@@ -112,9 +135,18 @@ public class BankingTransactionService {
 			String requestedTransactionId) {
 		Long customerId = customer == null ? null : customer.getId();
 		String transactionId = null;
+		String previousTransactionId = MDC.get("transactionId");
+		String previousAccountNumber = MDC.get("accountNumber");
+		String previousOperation = MDC.get("operation");
+		String previousService = MDC.get("service");
 		try {
+			MDC.put("operation", "WITHDRAWAL");
+			MDC.put("service", getClass().getSimpleName());
 			transactionId = resolveTransactionId(requestedTransactionId);
+			MDC.put("transactionId", logSafe(transactionId));
 			Account account = lockOwnedAccount(accountId, customerId);
+			MDC.put("accountNumber", account.getAccountNumber());
+			LOGGER.info("event=operation_started");
 			ensureTransactionIdIsNew(transactionId);
 			ensureActive(account);
 			validateAmount(amount);
@@ -122,10 +154,13 @@ public class BankingTransactionService {
 			AccountTransaction transaction = transactionRepository.saveAndFlush(
 					new AccountTransaction(AccountTransactionType.WITHDRAWAL, account, null, amount, transactionId));
 			recordSuccess(customerId, transaction, account.getId(), null);
+			LOGGER.info("event=operation_completed status=SUCCESS");
 			return AccountTransactionResponseDTO.from(transaction, account);
 		}
 		catch (RuntimeException failure) {
 			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			LOGGER.error("event=operation_completed status=FAILED errorType={}",
+					reportedFailure.getClass().getSimpleName(), reportedFailure);
 			recordFailure(
 					customerId,
 					AccountTransactionType.WITHDRAWAL,
@@ -136,6 +171,12 @@ public class BankingTransactionService {
 					amount,
 					reportedFailure);
 			throw reportedFailure;
+		}
+		finally {
+			restoreMdc("transactionId", previousTransactionId);
+			restoreMdc("accountNumber", previousAccountNumber);
+			restoreMdc("operation", previousOperation);
+			restoreMdc("service", previousService);
 		}
 	}
 
@@ -169,8 +210,15 @@ public class BankingTransactionService {
 		Long customerId = customer == null ? null : customer.getId();
 		Long destinationId = null;
 		String transactionId = null;
+		String previousTransactionId = MDC.get("transactionId");
+		String previousAccountNumber = MDC.get("accountNumber");
+		String previousOperation = MDC.get("operation");
+		String previousService = MDC.get("service");
 		try {
+			MDC.put("operation", "TRANSFER");
+			MDC.put("service", getClass().getSimpleName());
 			transactionId = resolveTransactionId(requestedTransactionId);
+			MDC.put("transactionId", logSafe(transactionId));
 			Long sourceId = accountRepository.findIdByIdAndCustomer_Id(sourceAccountId, customerId)
 					.orElseThrow(AccountNotFoundException::new);
 			destinationId = accountRepository.findIdByAccountNumber(destinationAccountNumber)
@@ -189,6 +237,8 @@ public class BankingTransactionService {
 			if (source == null || destination == null) {
 				throw new AccountNotFoundException();
 			}
+			MDC.put("accountNumber", source.getAccountNumber() + "->" + destination.getAccountNumber());
+			LOGGER.info("event=operation_started");
 
 			ensureTransactionIdIsNew(transactionId);
 			ensureActive(source);
@@ -204,10 +254,13 @@ public class BankingTransactionService {
 							amount,
 							transactionId));
 			recordSuccess(customerId, transaction, source.getId(), destination.getId());
+			LOGGER.info("event=operation_completed status=SUCCESS");
 			return AccountTransactionResponseDTO.from(transaction, source);
 		}
 		catch (RuntimeException failure) {
 			RuntimeException reportedFailure = normalizeDuplicateFailure(failure);
+			LOGGER.error("event=operation_completed status=FAILED errorType={}",
+					reportedFailure.getClass().getSimpleName(), reportedFailure);
 			recordFailure(
 					customerId,
 					AccountTransactionType.TRANSFER,
@@ -218,6 +271,12 @@ public class BankingTransactionService {
 					amount,
 					reportedFailure);
 			throw reportedFailure;
+		}
+		finally {
+			restoreMdc("transactionId", previousTransactionId);
+			restoreMdc("accountNumber", previousAccountNumber);
+			restoreMdc("operation", previousOperation);
+			restoreMdc("service", previousService);
 		}
 	}
 
@@ -263,6 +322,19 @@ public class BankingTransactionService {
 			return requestedTransactionId;
 		}
 		return requestedTransactionId.substring(0, 64);
+	}
+
+	private static String logSafe(String value) {
+		return value.replaceAll("[^A-Za-z0-9._-]", "_");
+	}
+
+	private static void restoreMdc(String key, String previousValue) {
+		if (previousValue == null) {
+			MDC.remove(key);
+		}
+		else {
+			MDC.put(key, previousValue);
+		}
 	}
 
 	private void ensureTransactionIdIsNew(String transactionId) {

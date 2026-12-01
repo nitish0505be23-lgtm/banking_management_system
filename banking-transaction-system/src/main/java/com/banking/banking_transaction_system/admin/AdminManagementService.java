@@ -138,6 +138,9 @@ public class AdminManagementService {
 		}
 		Account account = accountRepository.findByIdForUpdate(accountId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found."));
+		if (account.getStatus() == AccountStatus.CLOSED) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed accounts cannot be reactivated or frozen.");
+		}
 		account.setStatus(status);
 		auditRepository.save(new AdminAuditLog(
 				actor.getEmail(),

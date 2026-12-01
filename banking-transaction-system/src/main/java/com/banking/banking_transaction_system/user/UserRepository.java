@@ -6,13 +6,19 @@ import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
 	Optional<UserEntity> findByEmailIgnoreCase(String email);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select user from UserEntity user where user.id = :userId")
+	Optional<UserEntity> findByIdForUpdate(@Param("userId") Long userId);
 
 	boolean existsByEmailIgnoreCase(String email);
 

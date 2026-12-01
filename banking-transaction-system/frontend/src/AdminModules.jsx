@@ -8,12 +8,21 @@ import {
   changeAdminPassword,
   getAdminAccounts,
   getAdminAccountTransactions,
+  getAdminAccountApplication,
+  getAdminAccountApplications,
+  getAdminClosureRequest,
+  getAdminClosureRequests,
   getAdminAnalytics,
   getAdminAuditLogs,
   getAdminProfile,
   getAdminTransactions,
   getAdminUser,
   getAdminUsers,
+  approveAdminAccountApplication,
+  approveAdminClosureRequest,
+  rejectAdminAccountApplication,
+  rejectAdminClosureRequest,
+  updateAdminApplicationReview,
   updateAdminAccountStatus,
   updateAdminUserStatus,
 } from "./adminApi.js";
@@ -80,6 +89,11 @@ function DataTable({ title, description, load, columns, filterOptions, dateFilte
     }
   }
 
+  function closeDetails() {
+    setSelected(null);
+    setRefresh((value) => value + 1);
+  }
+
   return (
     <PageFrame title={title} description={description}>
       <div className="admin-card overflow-hidden">
@@ -114,10 +128,10 @@ function DataTable({ title, description, load, columns, filterOptions, dateFilte
           <div className="flex items-center gap-2"><button className="admin-action-button" disabled={page === 0 || loading} onClick={() => setPage((value) => value - 1)} type="button">Previous</button><span>Page {page + 1} of {Math.max(totalPages, 1)}</span><button className="admin-action-button" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((value) => value + 1)} type="button">Next</button></div>
         </div>
       </div>
-      {selected && renderDetails && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+      {selected && renderDetails && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDetails(); }}>
         <div className="admin-card max-h-[85vh] w-full max-w-3xl overflow-auto p-5 sm:p-7">
-          <div className="flex items-center justify-between"><h3 className="font-bold text-slate-900">Record details</h3><button className="admin-action-button" onClick={() => setSelected(null)} type="button">Close</button></div>
-          {renderDetails(selected)}
+          <div className="flex items-center justify-between"><h3 className="font-bold text-slate-900">Record details</h3><button className="admin-action-button" onClick={closeDetails} type="button">Close</button></div>
+          {renderDetails(selected, closeDetails)}
         </div>
       </div>}
     </PageFrame>
@@ -177,6 +191,103 @@ function AccountTransactions({ account }) {
   const [error, setError] = useState("");
   useEffect(() => { getAdminAccountTransactions(account.id).then(setRows).catch((requestError) => setError(requestError.message)); }, [account.id]);
   return <div className="mt-4"><h4 className="font-semibold">{account.accountNumber} transaction history</h4>{error ? <p className="mt-2 text-rose-600">{error}</p> : rows ? rows.map((row) => <p className="mt-2 rounded-lg bg-slate-50 p-3" key={`${row.id}-${row.timestamp}`}>{row.type} · {money.format(row.amount)} · {row.status} · {dateTime(row.timestamp)}</p>) : <p className="mt-2 text-slate-500">Loading…</p>}</div>;
+}
+
+function AccountApplicationDetails({ application, onComplete }) {
+  const [details, setDetails] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getAdminAccountApplication(application.id).then(setDetails).catch((requestError) => setError(requestError.message)); }, [application.id]);
+  async function runAction(operation, keepOpen = false) {
+    setError("");
+    setBusy(true);
+    try { await operation(); if (!keepOpen) onComplete(); }
+    catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  if (error && !details) return <p className="mt-4 text-sm text-rose-600" role="alert">{error}</p>;
+  if (!details) return <p className="mt-4 text-sm text-slate-500">Loading application and KYC details…</p>;
+  return <div className="mt-5 space-y-5 text-xs">
+    <dl className="grid gap-3 sm:grid-cols-2">
+      <div><dt className="text-slate-400">Applicant</dt><dd className="mt-1 font-semibold">{details.fullName} · {details.email} · ID {details.applicantId}</dd></div>
+      <div><dt className="text-slate-400">Application</dt><dd className="mt-1 font-semibold">#{details.id} · {details.status.replaceAll("_", " ")} · {details.accountType}</dd></div>
+      <div><dt className="text-slate-400">Submitted</dt><dd className="mt-1">{dateTime(details.submittedAt)}</dd></div>
+      <div><dt className="text-slate-400">Date of birth / phone</dt><dd className="mt-1">{details.dateOfBirth} · {details.phoneNumber}</dd></div>
+      <div><dt className="text-slate-400">Occupation / annual income</dt><dd className="mt-1">{details.occupation} · {money.format(details.annualIncome)}</dd></div>
+      <div><dt className="text-slate-400">Address</dt><dd className="mt-1">{details.residentialAddress}</dd></div>
+    </dl>
+    <details className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+      <summary className="cursor-pointer font-semibold text-amber-900">Review sensitive KYC information</summary>
+      <dl className="mt-3 grid gap-2 sm:grid-cols-2"><div><dt className="text-amber-800">PAN</dt><dd className="mt-1 font-mono">{details.panNumber}</dd></div><div><dt className="text-amber-800">Aadhaar</dt><dd className="mt-1 font-mono">{details.aadhaarNumber}</dd></div></dl>
+    </details>
+    {details.rejectionReason && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">Rejection reason: {details.rejectionReason}</p>}
+    <div><h4 className="font-bold">Application history</h4>{details.history.map((entry, index) => <p className="mt-2 rounded-lg bg-slate-50 p-3" key={`${entry.status}-${entry.changedAt}-${index}`}>{entry.status.replaceAll("_", " ")} · {entry.actorEmail || "System"} · {dateTime(entry.changedAt)}{entry.note ? ` · ${entry.note}` : ""}</p>)}</div>
+    {error && <p className="text-rose-600" role="alert">{error}</p>}
+    {details.status === "PENDING" && <button className="admin-primary-button" disabled={busy} onClick={() => runAction(async () => { setDetails(await updateAdminApplicationReview(details.id)); }, true)} type="button">{busy ? "Updating…" : "Mark under review"}</button>}
+    {details.status === "UNDER_REVIEW" && <div className="flex flex-wrap items-end gap-3">
+      <button className="admin-primary-button" disabled={busy} onClick={() => { if (window.confirm("Approve this application and create an active bank account?")) runAction(() => approveAdminAccountApplication(details.id)); }} type="button">{busy ? "Processing…" : "Approve application"}</button>
+      <label className="min-w-56 flex-1 text-xs font-medium text-slate-600">Rejection reason<input className="admin-text-input" maxLength={500} onChange={(event) => setRejectionReason(event.target.value)} required value={rejectionReason} /></label>
+      <button className="admin-action-button text-rose-700" disabled={busy || !rejectionReason.trim()} onClick={() => runAction(() => rejectAdminAccountApplication(details.id, rejectionReason.trim()))} type="button">Reject</button>
+    </div>}
+  </div>;
+}
+
+function ClosureRequestDetails({ request, onComplete }) {
+  const [details, setDetails] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getAdminClosureRequest(request.id).then(setDetails).catch((requestError) => setError(requestError.message)); }, [request.id]);
+  async function runAction(operation) {
+    setError("");
+    setBusy(true);
+    try { await operation(); onComplete(); }
+    catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  if (error && !details) return <p className="mt-4 text-sm text-rose-600" role="alert">{error}</p>;
+  if (!details) return <p className="mt-4 text-sm text-slate-500">Loading closure request…</p>;
+  return <div className="mt-5 space-y-4 text-xs">
+    <dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-slate-400">Request</dt><dd className="mt-1 font-semibold">#{details.id} · {details.status}</dd></div><div><dt className="text-slate-400">Account</dt><dd className="mt-1 font-semibold">{details.accountNumber} · #{details.accountId}</dd></div><div><dt className="text-slate-400">Holder / balance</dt><dd className="mt-1">{details.accountHolder} · {money.format(details.balance)}</dd></div><div><dt className="text-slate-400">Requested</dt><dd className="mt-1">{dateTime(details.requestedAt)}</dd></div></dl>
+    <p className="rounded-lg bg-slate-50 p-3"><b>Reason:</b> {details.reason}</p>
+    {details.rejectionReason && <p className="rounded-lg bg-rose-50 p-3 text-rose-700">Rejection reason: {details.rejectionReason}</p>}
+    {error && <p className="text-rose-600" role="alert">{error}</p>}
+    {details.status === "PENDING" && <div className="flex flex-wrap items-end gap-3">
+      <button className="admin-primary-button" disabled={busy || Number(details.balance) !== 0} onClick={() => { if (window.confirm("Approve closure and permanently disable this account?")) runAction(() => approveAdminClosureRequest(details.id)); }} type="button">{busy ? "Processing…" : "Approve closure"}</button>
+      <label className="min-w-56 flex-1 text-xs font-medium text-slate-600">Rejection reason<input className="admin-text-input" maxLength={500} onChange={(event) => setRejectionReason(event.target.value)} required value={rejectionReason} /></label>
+      <button className="admin-action-button text-rose-700" disabled={busy || !rejectionReason.trim()} onClick={() => runAction(() => rejectAdminClosureRequest(details.id, rejectionReason.trim()))} type="button">Reject</button>
+    </div>}
+  </div>;
+}
+
+export function AccountApplicationsPage() {
+  return <DataTable title="Account applications" description="Review customer KYC and approve or reject account applications." load={getAdminAccountApplications} dateFilters
+    filterOptions={[{ value: "PENDING", label: "Pending" }, { value: "UNDER_REVIEW", label: "Under review" }, { value: "APPROVED", label: "Approved" }, { value: "REJECTED", label: "Rejected" }, { value: "CANCELLED", label: "Cancelled" }]}
+    columns={[
+      { label: "Applicant", render: (item) => <><b>{item.fullName}</b><span className="block text-[10px] text-slate-400">{item.email}</span></> },
+      { label: "Application", render: (item) => `#${item.id}` },
+      { label: "Type", render: (item) => item.accountType },
+      { label: "Submitted", render: (item) => dateTime(item.submittedAt) },
+      { label: "Status", render: (item) => <span className={item.status === "APPROVED" ? "admin-status-success" : item.status === "REJECTED" || item.status === "CANCELLED" ? "admin-status-failed" : "admin-status-pending"}>{item.status.replaceAll("_", " ")}</span> },
+    ]}
+    renderDetails={(item, onComplete) => <AccountApplicationDetails application={item} onComplete={onComplete} />}
+  />;
+}
+
+export function ClosureRequestsPage() {
+  return <DataTable title="Closure requests" description="Check account balances and process customer account closure requests." load={getAdminClosureRequests}
+    filterOptions={[{ value: "PENDING", label: "Pending" }, { value: "APPROVED", label: "Approved" }, { value: "REJECTED", label: "Rejected" }]}
+    columns={[
+      { label: "Account holder", render: (item) => <><b>{item.accountHolder}</b><span className="block text-[10px] text-slate-400">{item.accountNumber}</span></> },
+      { label: "Request", render: (item) => `#${item.id}` },
+      { label: "Balance", render: (item) => money.format(item.balance) },
+      { label: "Reason", render: (item) => item.reason },
+      { label: "Requested", render: (item) => dateTime(item.requestedAt) },
+      { label: "Status", render: (item) => <span className={item.status === "APPROVED" ? "admin-status-success" : item.status === "REJECTED" ? "admin-status-failed" : "admin-status-pending"}>{item.status}</span> },
+    ]}
+    renderDetails={(item, onComplete) => <ClosureRequestDetails request={item} onComplete={onComplete} />}
+  />;
 }
 
 export function TransactionsPage() {

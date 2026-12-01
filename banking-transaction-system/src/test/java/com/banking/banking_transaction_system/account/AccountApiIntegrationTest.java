@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.banking.banking_transaction_system.user.UserEntity;
 import com.banking.banking_transaction_system.user.UserRepository;
+import com.banking.banking_transaction_system.account.AccountService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,9 @@ class AccountApiIntegrationTest {
 
 	@Autowired
 	private AccountRepository accountRepository;
+
+	@Autowired
+	private AccountService accountService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -62,7 +66,7 @@ class AccountApiIntegrationTest {
 	}
 
 	@Test
-	void signupCreatesAccountAndAuthenticatedCustomerCanOnlyReadTheirOwn() throws Exception {
+	void signupDoesNotCreateAnAccountAndExistingAccountsRemainOwnerProtected() throws Exception {
 		String firstEmail = UUID.randomUUID() + "@example.com";
 		String secondEmail = UUID.randomUUID() + "@example.com";
 		UserEntity firstCustomer = null;
@@ -71,13 +75,12 @@ class AccountApiIntegrationTest {
 		try {
 			MockHttpSession firstSession = signup(firstEmail);
 			firstCustomer = userRepository.findByEmailIgnoreCase(firstEmail).orElseThrow();
-			Account firstAccount = accountRepository
-					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(firstCustomer.getId()).get(0);
+			assertEquals(0, accountRepository.countByCustomer_Id(firstCustomer.getId()));
+			Account firstAccount = accountService.createForCustomer(firstCustomer);
 
 			MockHttpSession secondSession = signup(secondEmail);
 			secondCustomer = userRepository.findByEmailIgnoreCase(secondEmail).orElseThrow();
-			Account secondAccount = accountRepository
-					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(secondCustomer.getId()).get(0);
+			Account secondAccount = accountService.createForCustomer(secondCustomer);
 
 			assertNotEquals(firstAccount.getAccountNumber(), secondAccount.getAccountNumber());
 
@@ -109,7 +112,7 @@ class AccountApiIntegrationTest {
 	}
 
 	@Test
-	void customerCanOpenAdditionalAccountButCannotReadAnotherCustomersAccount() throws Exception {
+	void directAccountCreationRequiresApprovalAndOwnershipStillApplies() throws Exception {
 		String firstEmail = UUID.randomUUID() + "@example.com";
 		String secondEmail = UUID.randomUUID() + "@example.com";
 		UserEntity firstCustomer = null;
@@ -120,6 +123,9 @@ class AccountApiIntegrationTest {
 			firstCustomer = userRepository.findByEmailIgnoreCase(firstEmail).orElseThrow();
 			MockHttpSession secondSession = signup(secondEmail);
 			secondCustomer = userRepository.findByEmailIgnoreCase(secondEmail).orElseThrow();
+			accountService.createForCustomer(firstCustomer);
+			Account createdAccount = accountService.createForCustomer(firstCustomer, AccountType.CURRENT);
+			accountService.createForCustomer(secondCustomer);
 			String body = """
 					{"accountType":"CURRENT"}
 					""";
@@ -129,13 +135,7 @@ class AccountApiIntegrationTest {
 					.with(csrf())
 					.contentType(MediaType.APPLICATION_JSON)
 					.content(body))
-					.andExpect(status().isCreated())
-					.andExpect(jsonPath("$.accountType").value("CURRENT"));
-			Account createdAccount = accountRepository
-					.findAllByCustomer_IdOrderByCreatedAtDescIdDesc(firstCustomer.getId()).stream()
-					.filter(account -> account.getAccountType() == AccountType.CURRENT)
-					.findFirst()
-					.orElseThrow();
+					.andExpect(status().isGone());
 			Long accountId = createdAccount.getId();
 
 			mockMvc.perform(get("/api/accounts/{accountId}", accountId).session(firstSession))
@@ -163,8 +163,7 @@ class AccountApiIntegrationTest {
 				.content(request))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.id").isNumber())
-				.andExpect(jsonPath("$.account.accountNumber").isNotEmpty())
-				.andExpect(jsonPath("$.account.balance").value(0.0))
+				.andExpect(jsonPath("$.role").value("USER"))
 				.andReturn();
 		MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
 		assertNotNull(session);

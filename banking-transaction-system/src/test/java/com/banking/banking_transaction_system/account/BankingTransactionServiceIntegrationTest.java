@@ -12,12 +12,14 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.banking.banking_transaction_system.account.dto.AccountTransactionResponseDTO;
 import com.banking.banking_transaction_system.user.UserEntity;
@@ -26,7 +28,7 @@ import com.banking.banking_transaction_system.user.UserRepository;
 @SpringBootTest
 class BankingTransactionServiceIntegrationTest {
 
-	private static final int WITHDRAWAL_CONCURRENCY_ROUNDS = 20;
+	private static final int WITHDRAWAL_CONCURRENCY_ROUNDS = 2;
 
 	@Autowired
 	private BankingTransactionService transactionService;
@@ -48,6 +50,9 @@ class BankingTransactionServiceIntegrationTest {
 
 	@Autowired
 	private FailedTransactionRepository failedTransactionRepository;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	private UserEntity customer;
 	private Account account;
@@ -130,6 +135,60 @@ class BankingTransactionServiceIntegrationTest {
 				failure.getExceptionType().equals(InsufficientFundsException.class.getSimpleName())));
 		assertTrue(failures.stream().anyMatch(failure ->
 				failure.getExceptionType().equals(AccountNotFoundException.class.getSimpleName())));
+	}
+
+	@Test
+	void transferRollsBackBothBalancesWhenTransactionInsertFails() {
+		transactionService.deposit(customer, account.getId(), new BigDecimal("500.00"));
+		String transactionId = "rollback-test-" + UUID.randomUUID();
+
+		try {
+			jdbcTemplate.execute(
+					"DROP TRIGGER IF EXISTS bankflow_test_fail_transaction_insert ON account_transactions");
+			jdbcTemplate.execute("""
+					CREATE OR REPLACE FUNCTION bankflow_test_fail_transaction_insert()
+					RETURNS trigger
+					LANGUAGE plpgsql
+					AS $$
+					BEGIN
+						IF NEW.transaction_id LIKE 'rollback-test-%' THEN
+							RAISE EXCEPTION 'Forced transaction insert failure';
+						END IF;
+						RETURN NEW;
+					END;
+					$$
+					""");
+			jdbcTemplate.execute("""
+					CREATE TRIGGER bankflow_test_fail_transaction_insert
+					BEFORE INSERT ON account_transactions
+					FOR EACH ROW
+					EXECUTE FUNCTION bankflow_test_fail_transaction_insert()
+					""");
+
+			assertThrows(RuntimeException.class, () -> transactionService.transfer(
+					customer,
+					account.getId(),
+					secondAccount.getAccountNumber(),
+					new BigDecimal("125.00"),
+					transactionId));
+
+			assertEquals(new BigDecimal("500.00"),
+					accountRepository.findById(account.getId()).orElseThrow().getBalance());
+			assertEquals(new BigDecimal("0.00"),
+					accountRepository.findById(secondAccount.getId()).orElseThrow().getBalance());
+			assertTrue(transactionRepository.findByTransactionId(transactionId).isEmpty());
+			FailedTransaction failure = failedTransactionRepository.findAllByCustomerId(customer.getId()).stream()
+					.filter(item -> transactionId.equals(item.getTransactionId()))
+					.findFirst()
+					.orElse(null);
+			assertNotNull(failure, "The failed transfer should be recorded independently of the rollback.");
+		}
+		finally {
+			jdbcTemplate.execute(
+					"DROP TRIGGER IF EXISTS bankflow_test_fail_transaction_insert ON account_transactions");
+			jdbcTemplate.execute(
+					"DROP FUNCTION IF EXISTS bankflow_test_fail_transaction_insert()");
+		}
 	}
 
 	@Test

@@ -45,7 +45,9 @@ public class AccountController {
 	public AccountResponseDTO createAccount(
 			@AuthenticationPrincipal UserEntity customer,
 			@Valid @RequestBody AccountCreationRequest request) {
-		return AccountResponseDTO.from(accountService.createForCustomer(customer, request.accountType()));
+		throw new org.springframework.web.server.ResponseStatusException(
+				HttpStatus.GONE,
+				"Direct account opening is disabled. Submit an account application for admin approval.");
 	}
 
 	@GetMapping("/{accountId}")

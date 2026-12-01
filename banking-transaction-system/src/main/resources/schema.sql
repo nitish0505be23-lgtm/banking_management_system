@@ -102,7 +102,6 @@ BEGIN
 END
 $$;
 @@
-
 DO $$
 BEGIN
 	IF to_regclass('account_transactions') IS NOT NULL THEN
@@ -122,6 +121,19 @@ BEGIN
 			ALTER TABLE account_transactions
 				ADD CONSTRAINT uk_account_transactions_transaction_id UNIQUE (transaction_id);
 		END IF;
+	END IF;
+END
+$$;
+@@
+DO $$
+BEGIN
+	IF to_regclass('accounts') IS NOT NULL THEN
+		ALTER TABLE accounts DROP CONSTRAINT IF EXISTS ck_accounts_valid_values;
+		ALTER TABLE accounts
+			ADD CONSTRAINT ck_accounts_valid_values
+			CHECK (balance >= 0
+				AND account_type IN ('SAVINGS', 'CURRENT')
+				AND status IN ('ACTIVE', 'INACTIVE', 'BLOCKED', 'CLOSED'));
 	END IF;
 END
 $$;

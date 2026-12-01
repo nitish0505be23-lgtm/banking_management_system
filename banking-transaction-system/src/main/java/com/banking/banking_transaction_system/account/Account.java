@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import com.banking.banking_transaction_system.user.UserEntity;
+import com.banking.banking_transaction_system.account.application.AccountApplication;
 
 import org.hibernate.annotations.Check;
 
@@ -33,7 +34,7 @@ import jakarta.validation.constraints.NotNull;
 })
 @Check(name = "ck_accounts_valid_values",
 		constraints = "balance >= 0 AND account_type IN ('SAVINGS', 'CURRENT') "
-				+ "AND status IN ('ACTIVE', 'INACTIVE', 'BLOCKED')")
+				+ "AND status IN ('ACTIVE', 'INACTIVE', 'BLOCKED', 'CLOSED')")
 public class Account {
 
 	@Id
@@ -64,6 +65,10 @@ public class Account {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
 	private AccountStatus status;
+
+	@jakarta.persistence.OneToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "application_id", unique = true)
+	private AccountApplication application;
 
 	@NotNull
 	@Column(name = "created_at", nullable = false, updatable = false)
@@ -130,6 +135,14 @@ public class Account {
 
 	public void setStatus(AccountStatus status) {
 		this.status = status;
+	}
+
+	public void setApplication(AccountApplication application) {
+		this.application = application;
+	}
+
+	public AccountApplication getApplication() {
+		return application;
 	}
 
 	public LocalDateTime getCreatedAt() {

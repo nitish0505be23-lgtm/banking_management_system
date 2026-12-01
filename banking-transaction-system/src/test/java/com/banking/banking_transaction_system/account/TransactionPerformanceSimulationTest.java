@@ -83,6 +83,7 @@ class TransactionPerformanceSimulationTest {
 		assertTrue(workerCounts.stream().allMatch(workerCount -> workerCount > 0),
 				"Worker count must be positive.");
 
+		String runId = UUID.randomUUID().toString();
 		UserEntity customer = userRepository.saveAndFlush(new UserEntity(
 				"Performance Test",
 				UUID.randomUUID() + "@example.com",
@@ -94,7 +95,7 @@ class TransactionPerformanceSimulationTest {
 				accounts.add(accountService.createForCustomer(customer));
 			}
 			for (int workers : workerCounts) {
-				measurements.add(runWorkload(customer, accounts, workers, transactionsPerWorkload));
+				measurements.add(runWorkload(customer, accounts, runId, workers, transactionsPerWorkload));
 			}
 			String report = formatReport(transactionsPerWorkload, measurements);
 			Path reportPath = Path.of("target", "performance-summary.md");
@@ -129,6 +130,7 @@ class TransactionPerformanceSimulationTest {
 	private Measurement runWorkload(
 			UserEntity customer,
 			List<Account> accounts,
+			String runId,
 			int workerCount,
 			int transactionCount) throws Exception {
 		List<Long> accountIds = accounts.stream().map(Account::getId).toList();
@@ -164,7 +166,7 @@ class TransactionPerformanceSimulationTest {
 									customer,
 									accountIds.get(index % accountIds.size()),
 									TRANSACTION_AMOUNT,
-									"perf-" + workerCount + "-" + index);
+									"perf-" + runId + "-" + workerCount + "-" + index);
 							successes.incrementAndGet();
 						}
 						catch (RuntimeException failure) {

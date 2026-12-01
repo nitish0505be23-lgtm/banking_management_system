@@ -1,6 +1,6 @@
 import { getCsrfToken } from "./authApi.js";
 
-const API_BASE = "/api";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 async function request(path, { method = "GET", body } = {}) {
   const headers = {};
@@ -40,8 +40,31 @@ export function getAccountTransactions(accountId) {
   return request(`/accounts/${encodeURIComponent(accountId)}/transactions`);
 }
 
-export function createAccount(accountType) {
-  return request("/accounts", { method: "POST", body: { accountType } });
+export function getMyAccountApplications() {
+  return request("/account-applications/my");
+}
+
+export function getMyAccountApplication(applicationId) {
+  return request(`/account-applications/${encodeURIComponent(applicationId)}`);
+}
+
+export function submitAccountApplication(application) {
+  return request("/account-applications", { method: "POST", body: application });
+}
+
+export function cancelAccountApplication(applicationId) {
+  return request(`/account-applications/${encodeURIComponent(applicationId)}/cancel`, { method: "PATCH" });
+}
+
+export function getMyClosureRequests() {
+  return request("/accounts/my-closure-requests");
+}
+
+export function requestAccountClosure(accountId, reason) {
+  return request(`/accounts/${encodeURIComponent(accountId)}/closure-requests`, {
+    method: "POST",
+    body: { reason },
+  });
 }
 
 export function depositToAccount(accountId, amount) {

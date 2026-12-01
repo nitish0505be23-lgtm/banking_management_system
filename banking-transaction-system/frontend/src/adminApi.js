@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
+  baseURL: (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, ""),
   withCredentials: true,
   headers: { Accept: "application/json" },
 });
@@ -82,4 +82,40 @@ export async function getAdminProfile() {
 
 export async function changeAdminPassword(passwords) {
   return (await api.post("/admin/settings/password", passwords)).data;
+}
+
+export async function getAdminAccountApplications(params) {
+  return (await api.get("/admin/account-applications", { params })).data;
+}
+
+export async function getAdminAccountApplication(applicationId) {
+  return (await api.get(`/admin/account-applications/${encodeURIComponent(applicationId)}`)).data;
+}
+
+export async function updateAdminApplicationReview(applicationId) {
+  return (await api.patch(`/admin/account-applications/${encodeURIComponent(applicationId)}/review`)).data;
+}
+
+export async function approveAdminAccountApplication(applicationId) {
+  return (await api.patch(`/admin/account-applications/${encodeURIComponent(applicationId)}/approve`)).data;
+}
+
+export async function rejectAdminAccountApplication(applicationId, reason) {
+  return (await api.patch(`/admin/account-applications/${encodeURIComponent(applicationId)}/reject`, { reason })).data;
+}
+
+export async function getAdminClosureRequests(params) {
+  return (await api.get("/admin/closure-requests", { params })).data;
+}
+
+export async function getAdminClosureRequest(requestId) {
+  return (await api.get(`/admin/closure-requests/${encodeURIComponent(requestId)}`)).data;
+}
+
+export async function approveAdminClosureRequest(requestId) {
+  return (await api.patch(`/admin/closure-requests/${encodeURIComponent(requestId)}/approve`)).data;
+}
+
+export async function rejectAdminClosureRequest(requestId, reason) {
+  return (await api.patch(`/admin/closure-requests/${encodeURIComponent(requestId)}/reject`, { reason })).data;
 }

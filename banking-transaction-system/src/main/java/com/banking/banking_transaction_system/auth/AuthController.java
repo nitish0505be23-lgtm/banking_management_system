@@ -4,8 +4,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
-import com.banking.banking_transaction_system.account.AccountService;
-import com.banking.banking_transaction_system.account.dto.AccountResponseDTO;
 import com.banking.banking_transaction_system.admin.AdminAccessService;
 import com.banking.banking_transaction_system.user.UserEntity;
 
@@ -33,7 +31,6 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final AdminAccessService adminAccess;
-	private final AccountService accountService;
 	private final AuthenticationManager authenticationManager;
 	private final SecurityContextRepository securityContextRepository;
 	private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
@@ -41,13 +38,11 @@ public class AuthController {
 	public AuthController(
 			AuthService authService,
 			AdminAccessService adminAccess,
-			AccountService accountService,
 			AuthenticationManager authenticationManager,
 			SecurityContextRepository securityContextRepository,
 			SessionAuthenticationStrategy sessionAuthenticationStrategy) {
 		this.authService = authService;
 		this.adminAccess = adminAccess;
-		this.accountService = accountService;
 		this.authenticationManager = authenticationManager;
 		this.securityContextRepository = securityContextRepository;
 		this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
@@ -66,8 +61,7 @@ public class AuthController {
 		UserEntity user = authService.register(request);
 		Authentication authentication = authenticate(user.getEmail(), request.password());
 		saveAuthentication(authentication, httpRequest, httpResponse);
-		AccountResponseDTO account = AccountResponseDTO.from(accountService.getForCustomer(user));
-		return ResponseEntity.status(HttpStatus.CREATED).body(SignupResponse.from(user, account));
+		return ResponseEntity.status(HttpStatus.CREATED).body(SignupResponse.from(user));
 	}
 
 	@PostMapping("/login")

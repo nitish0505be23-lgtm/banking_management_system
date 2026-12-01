@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.time.LocalDateTime;
 
+import com.banking.banking_transaction_system.account.application.AccountApplication;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -35,6 +37,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 	boolean existsByAccountNumber(String accountNumber);
 
 	long countByCustomer_Id(Long customerId);
+
+	Optional<Account> findByApplication_Id(Long applicationId);
 
 	@EntityGraph(attributePaths = "customer")
 	@Query("""

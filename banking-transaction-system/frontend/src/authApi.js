@@ -1,4 +1,4 @@
-const API_BASE = "/api/auth";
+const API_BASE = `${(import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "")}/auth`;
 
 export async function getCsrfToken() {
   const response = await fetch(`${API_BASE}/csrf`, {
