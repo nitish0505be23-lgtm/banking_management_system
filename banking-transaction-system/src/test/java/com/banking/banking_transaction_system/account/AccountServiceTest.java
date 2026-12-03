@@ -11,7 +11,14 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 
-import com.banking.banking_transaction_system.user.UserEntity;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.enums.AccountStatus;
+import com.banking.banking_transaction_system.account.enums.AccountType;
+import com.banking.banking_transaction_system.account.exception.AccountNotFoundException;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.account.service.AccountNumberGenerator;
+import com.banking.banking_transaction_system.account.service.AccountService;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

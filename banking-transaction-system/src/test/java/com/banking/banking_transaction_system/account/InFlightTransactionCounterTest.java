@@ -3,6 +3,8 @@ package com.banking.banking_transaction_system.account;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.banking.banking_transaction_system.transaction.service.InFlightTransactionCounter;
+
 import org.junit.jupiter.api.Test;
 
 class InFlightTransactionCounterTest {

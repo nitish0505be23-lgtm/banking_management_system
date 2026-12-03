@@ -68,8 +68,8 @@ export async function getAdminTransactions(params) {
   return (await api.get("/admin/transactions", { params })).data;
 }
 
-export async function getAdminAnalytics(days) {
-  return (await api.get("/admin/analytics", { params: { days } })).data;
+export async function getAdminAnalytics(days, minimumTransactions = 5) {
+  return (await api.get("/admin/analytics", { params: { days, minimumTransactions } })).data;
 }
 
 export async function getAdminAuditLogs(params) {

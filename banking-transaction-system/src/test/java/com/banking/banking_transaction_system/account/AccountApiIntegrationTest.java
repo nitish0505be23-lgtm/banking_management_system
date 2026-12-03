@@ -11,9 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.UUID;
 
-import com.banking.banking_transaction_system.user.UserEntity;
-import com.banking.banking_transaction_system.user.UserRepository;
-import com.banking.banking_transaction_system.account.AccountService;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.enums.AccountType;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.account.service.AccountService;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,8 +25,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc

@@ -12,10 +12,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.UUID;
 
-import com.banking.banking_transaction_system.account.Account;
-import com.banking.banking_transaction_system.account.AccountRepository;
-import com.banking.banking_transaction_system.user.UserEntity;
-import com.banking.banking_transaction_system.user.UserRepository;
+import com.banking.banking_transaction_system.account.application.entity.AccountApplication;
+import com.banking.banking_transaction_system.account.application.entity.AccountClosureRequest;
+import com.banking.banking_transaction_system.account.application.repository.AccountApplicationHistoryRepository;
+import com.banking.banking_transaction_system.account.application.repository.AccountApplicationRepository;
+import com.banking.banking_transaction_system.account.application.repository.AccountClosureHistoryRepository;
+import com.banking.banking_transaction_system.account.application.repository.AccountClosureRequestRepository;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.UUID;
 
-import com.banking.banking_transaction_system.account.AccountRepository;
-import com.banking.banking_transaction_system.user.UserRepository;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.auth.dto.SignupRequest;
+import com.banking.banking_transaction_system.auth.service.AuthService;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

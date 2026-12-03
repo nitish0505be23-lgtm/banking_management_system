@@ -3,9 +3,9 @@ package com.banking.banking_transaction_system.account.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-import com.banking.banking_transaction_system.account.Account;
-import com.banking.banking_transaction_system.account.AccountStatus;
-import com.banking.banking_transaction_system.account.AccountType;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.enums.AccountStatus;
+import com.banking.banking_transaction_system.account.enums.AccountType;
 
 public record AccountResponseDTO(
 		Long id,

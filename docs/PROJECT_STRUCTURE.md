@@ -1,6 +1,6 @@
 # Project Structure Guide
 
-This guide describes where the main parts of BANKFLOW live. It is documentation only; the source layout and application behavior are unchanged.
+This guide describes where the main parts of BANKFLOW live, including its module-based, layered backend packages.
 
 ## Repository map
 
@@ -18,13 +18,50 @@ banking_management_system/
     ├── src/
     │   ├── main/
     │   │   ├── java/com/banking/banking_transaction_system/
-    │   │   │   ├── account/           # Accounts, balances, deposits, withdrawals, transfers
-    │   │   │   │   ├── application/  # Account opening and closure workflows
-    │   │   │   │   └── dto/          # API request and response data types
-    │   │   │   ├── admin/             # Admin APIs, dashboard, permissions, audit records
-    │   │   │   ├── auth/              # Signup, login, security configuration
-    │   │   │   ├── logging/           # Request context and application status logging
-    │   │   │   ├── user/              # Customer entity and persistence access
+    │   │   │   ├── auth/
+    │   │   │   │   ├── controller/   # Signup, login, and session endpoints
+    │   │   │   │   ├── dto/          # Authentication requests and responses
+    │   │   │   │   ├── exception/    # Authentication exceptions
+    │   │   │   │   ├── security/     # Spring Security and session configuration
+    │   │   │   │   └── service/      # Authentication and UserDetails loading
+    │   │   │   ├── user/
+    │   │   │   │   ├── entity/       # Customer persistence model
+    │   │   │   │   └── repository/   # Customer queries and persistence
+    │   │   │   ├── account/
+    │   │   │   │   ├── controller/   # Account endpoints
+    │   │   │   │   ├── dto/          # Account API requests and responses
+    │   │   │   │   ├── entity/       # Account persistence model
+    │   │   │   │   ├── enums/        # Account type and status
+    │   │   │   │   ├── exception/    # Account-domain exceptions
+    │   │   │   │   ├── repository/   # Account queries and locking
+    │   │   │   │   ├── service/      # Account operations and account number generation
+    │   │   │   │   └── application/  # Account opening and closure workflows
+    │   │   │   │       ├── controller/
+    │   │   │   │       ├── dto/
+    │   │   │   │       ├── entity/
+    │   │   │   │       ├── enums/
+    │   │   │   │       ├── repository/
+    │   │   │   │       └── service/
+    │   │   │   ├── transaction/
+    │   │   │   │   ├── controller/   # Transfer endpoint
+    │   │   │   │   ├── dto/          # Transaction requests and responses
+    │   │   │   │   ├── entity/       # Transaction and audit records
+    │   │   │   │   ├── enums/        # Transaction type
+    │   │   │   │   ├── exception/    # Transaction-specific exceptions
+    │   │   │   │   ├── repository/   # Transaction persistence and queries
+    │   │   │   │   └── service/      # Transaction processing and in-flight tracking
+    │   │   │   ├── admin/
+    │   │   │   │   ├── audit/
+    │   │   │   │   │   ├── entity/
+    │   │   │   │   │   └── repository/
+    │   │   │   │   ├── controller/   # Admin APIs
+    │   │   │   │   ├── dashboard/
+    │   │   │   │   │   ├── dto/
+    │   │   │   │   │   └── service/
+    │   │   │   │   └── service/      # Admin access and management
+    │   │   │   ├── common/
+    │   │   │   │   └── exception/    # Cross-module REST exception handler
+    │   │   │   ├── logging/          # Request context and application status logging
     │   │   │   └── BankingTransactionSystemApplication.java
     │   │   └── resources/
     │   │       ├── application.properties # Runtime settings and logging configuration
@@ -61,12 +98,12 @@ Generated or installed directories such as `target/`, `node_modules/`, and `dist
 
 | Change | Start here |
 | --- | --- |
-| Add or change an API route | The relevant `*Controller.java` in `src/main/java/...` |
-| Change banking or workflow rules | The corresponding `*Service.java` |
-| Change database mapping or queries | The entity and repository in the same backend package |
-| Change an API payload | `account/dto/` or the workflow request/response types |
+| Add or change an API route | The relevant module's `controller/` package |
+| Change banking or workflow rules | The relevant module's `service/` package |
+| Change database mapping or queries | The module's `entity/` and `repository/` packages |
+| Change an API payload | `account/dto/`, `transaction/dto/`, or workflow DTO packages |
 | Change account application or closure behavior | `account/application/` |
-| Change authentication or authorization | `auth/` and, for admin permissions, `admin/` |
+| Change authentication or authorization | `auth/security/`, `auth/service/`, or `admin/service/` |
 | Change database initialization | `src/main/resources/schema.sql` |
 | Change backend runtime configuration | `src/main/resources/application.properties` |
 | Change a customer or admin screen | `frontend/src/` |

@@ -335,17 +335,223 @@ export function TransactionsPage() {
 
 export function AnalyticsPage() {
   const [days, setDays] = useState(30);
+  const [minimumTransactions, setMinimumTransactions] = useState("5");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  useEffect(() => { getAdminAnalytics(days).then(setData).catch((requestError) => setError(requestError.message)); }, [days]);
-  return <PageFrame title="Analytics & reports" description="Daily customer, account and transaction activity from persisted banking data.">
-    <div className="flex justify-end"><select className="admin-filter" onChange={(event) => setDays(Number(event.target.value))} value={days}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
-    {error && <p className="admin-card p-4 text-sm text-rose-600">{error}</p>}
-    <div className="grid gap-5 lg:grid-cols-2">
-      <article className="admin-card p-5"><h3 className="text-sm font-bold">Transactions and volume</h3><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={data?.daily || []}><CartesianGrid stroke="#eef1f5" /><XAxis dataKey="date" tickFormatter={dateOnly} /><YAxis /><Tooltip /><Legend /><Bar dataKey="transactions" fill="#0d9b72" name="Transactions" /><Bar dataKey="volume" fill="#8bbfaf" name="Volume (INR)" /></BarChart></ResponsiveContainer></div></article>
-      <article className="admin-card p-5"><h3 className="text-sm font-bold">Customer and account growth</h3><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={data?.daily || []}><CartesianGrid stroke="#eef1f5" /><XAxis dataKey="date" tickFormatter={dateOnly} /><YAxis /><Tooltip /><Legend /><Line dataKey="newUsers" stroke="#3677df" name="New users" /><Line dataKey="newAccounts" stroke="#df9b36" name="New accounts" /></LineChart></ResponsiveContainer></div></article>
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerMatches, setCustomerMatches] = useState([]);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [customerHistory, setCustomerHistory] = useState(null);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [customerError, setCustomerError] = useState("");
+  const threshold = Number(minimumTransactions);
+  const validThreshold = Number.isInteger(threshold) && threshold >= 0;
+
+  useEffect(() => {
+    if (!validThreshold) {
+      setData(null);
+      return undefined;
+    }
+    let active = true;
+    setData(null);
+    setError("");
+    getAdminAnalytics(days, threshold)
+      .then((result) => { if (active) setData(result); })
+      .catch((requestError) => { if (active) setError(requestError.message); });
+    return () => { active = false; };
+  }, [days, threshold, validThreshold]);
+
+  async function searchCustomers(event) {
+    event.preventDefault();
+    const query = customerSearch.trim();
+    if (!query) {
+      setCustomerError("Enter a customer name or email to search.");
+      setCustomerMatches([]);
+      return;
+    }
+    setCustomerLoading(true);
+    setCustomerError("");
+    setSelectedCustomer(null);
+    setCustomerHistory(null);
+    try {
+      const result = await getAdminUsers({ search: query, page: 0, size: 10 });
+      setCustomerMatches(result.content || []);
+    } catch (requestError) {
+      setCustomerError(requestError.message);
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
+
+  async function loadCustomerHistory(customer) {
+    setSelectedCustomer(customer);
+    setCustomerHistory(null);
+    setCustomerLoading(true);
+    setCustomerError("");
+    try {
+      setCustomerHistory(await getAdminUser(customer.id));
+    } catch (requestError) {
+      setCustomerError(requestError.message);
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
+
+  return <PageFrame title="Analytics & reports" description="Transaction activity and customer reports from persisted banking data.">
+    <div className="flex flex-wrap items-end justify-end gap-3">
+      <label className="text-xs font-medium text-slate-600">
+        Report period
+        <select className="admin-filter mt-1 block" onChange={(event) => setDays(Number(event.target.value))} value={days}>
+          <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+        </select>
+      </label>
+      <label className="text-xs font-medium text-slate-600">
+        Transaction threshold
+        <input
+          aria-label="Minimum transaction count"
+          className="admin-text-input mt-1 block w-36"
+          min="0"
+          onChange={(event) => setMinimumTransactions(event.target.value)}
+          step="1"
+          type="number"
+          value={minimumTransactions}
+        />
+      </label>
     </div>
-    {!data && !error && <div className="admin-card p-6 text-sm text-slate-500">Loading analytics…</div>}
+    {!validThreshold && <p className="text-sm text-rose-600" role="alert">Enter a whole number of zero or more for the transaction threshold.</p>}
+    {error && <p className="admin-card p-4 text-sm text-rose-600" role="alert">{error}</p>}
+    {data && validThreshold && <>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <article className="admin-card p-5">
+          <h3 className="text-sm font-bold">Transactions and volume</h3>
+          <div className="mt-4 h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.daily}>
+                <CartesianGrid stroke="#eef1f5" />
+                <XAxis dataKey="date" tickFormatter={dateOnly} />
+                <YAxis />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="transactions" fill="#0d9b72" name="Transactions" />
+                <Bar dataKey="volume" fill="#8bbfaf" name="Volume (INR)" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
+        <article className="admin-card p-5">
+          <h3 className="text-sm font-bold">Customer and account growth</h3>
+          <div className="mt-4 h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data.daily}>
+                <CartesianGrid stroke="#eef1f5" />
+                <XAxis dataKey="date" tickFormatter={dateOnly} />
+                <YAxis />
+                <Tooltip />
+                <Legend />
+                <Line dataKey="newUsers" stroke="#3677df" name="New users" />
+                <Line dataKey="newAccounts" stroke="#df9b36" name="New accounts" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+      <article className="admin-card overflow-hidden">
+        <div className="p-5"><h3 className="text-sm font-bold">Top 10 accounts by transaction volume</h3><p className="mt-1 text-xs text-slate-500">Ranks by total transaction amount and includes transfers for both accounts.</p></div>
+        <div className="overflow-x-auto">
+          <table className="admin-table min-w-[500px]">
+            <thead><tr><th>Account</th><th>Holder</th><th>Transactions</th><th>Volume</th></tr></thead>
+            <tbody>{data.topAccounts.length ? data.topAccounts.map((account) => (
+              <tr key={account.accountId}><td>{account.accountNumber}</td><td>{account.holder}</td><td>{numberText(account.transactionCount)}</td><td>{money.format(account.transactionVolume)}</td></tr>
+            )) : <tr><td className="py-8 text-center text-slate-400" colSpan="4">No account transactions recorded.</td></tr>}</tbody>
+          </table>
+        </div>
+      </article>
+      <article className="admin-card overflow-hidden">
+        <div className="p-5"><h3 className="text-sm font-bold">Failed transactions by reason</h3><p className="mt-1 text-xs text-slate-500">Grouped by failure type and recorded reason.</p></div>
+        <div className="overflow-x-auto">
+          <table className="admin-table min-w-[500px]">
+            <thead><tr><th>Reason</th><th>Description</th><th>Count</th></tr></thead>
+            <tbody>{data.failuresByReason.length ? data.failuresByReason.map((failure) => (
+              <tr key={`${failure.reason}-${failure.description}`}><td>{failure.reason}</td><td>{failure.description}</td><td>{numberText(failure.transactionCount)}</td></tr>
+            )) : <tr><td className="py-8 text-center text-slate-400" colSpan="3">No failed transactions recorded.</td></tr>}</tbody>
+          </table>
+        </div>
+      </article>
+      <article className="admin-card p-5 lg:col-span-2">
+        <h3 className="text-sm font-bold">Daily transaction amount by type</h3>
+        <p className="mt-1 text-xs text-slate-500">Successful transaction amounts over the selected report period.</p>
+        <div className="mt-4 h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data.dailyAmountsByType}>
+              <CartesianGrid stroke="#eef1f5" />
+              <XAxis dataKey="date" tickFormatter={dateOnly} />
+              <YAxis tickFormatter={(value) => money.format(value)} />
+              <Tooltip formatter={(value) => money.format(Number(value))} labelFormatter={dateOnly} />
+              <Legend />
+              <Bar dataKey="depositAmount" fill="#0d9b72" name="Deposits" stackId="amount" />
+              <Bar dataKey="withdrawalAmount" fill="#df9b36" name="Withdrawals" stackId="amount" />
+              <Bar dataKey="transferAmount" fill="#3677df" name="Transfers" stackId="amount" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </article>
+      <article className="admin-card overflow-hidden lg:col-span-2">
+        <div className="p-5"><h3 className="text-sm font-bold">Accounts with more than {data.minimumTransactions} transactions</h3><p className="mt-1 text-xs text-slate-500">Change the threshold above to update this report.</p></div>
+        <div className="overflow-x-auto">
+          <table className="admin-table min-w-[500px]">
+            <thead><tr><th>Account</th><th>Holder</th><th>Transactions</th></tr></thead>
+            <tbody>{data.accountsOverThreshold.length ? data.accountsOverThreshold.map((account) => (
+              <tr key={account.accountId}><td>{account.accountNumber}</td><td>{account.holder}</td><td>{numberText(account.transactionCount)}</td></tr>
+            )) : <tr><td className="py-8 text-center text-slate-400" colSpan="3">No accounts exceed this threshold.</td></tr>}</tbody>
+          </table>
+        </div>
+      </article>
+      <article className="admin-card p-5 lg:col-span-2">
+        <h3 className="text-sm font-bold">Customer transaction history</h3>
+        <p className="mt-1 text-xs text-slate-500">Search for a customer to review their complete successful and failed transaction history.</p>
+        <form className="mt-4 flex flex-wrap gap-2" onSubmit={searchCustomers}>
+          <input
+            aria-label="Search customer by name or email"
+            className="admin-text-input min-w-56 flex-1"
+            onChange={(event) => setCustomerSearch(event.target.value)}
+            placeholder="Customer name or email"
+            value={customerSearch}
+          />
+          <button className="admin-primary-button" disabled={customerLoading} type="submit">{customerLoading ? "Loading…" : "Search customers"}</button>
+        </form>
+        {customerError && <p className="mt-3 text-sm text-rose-600" role="alert">{customerError}</p>}
+        {customerMatches.length > 0 && <div className="mt-4 flex flex-wrap gap-2">
+          {customerMatches.map((customer) => (
+            <button
+              className={`rounded-lg border px-3 py-2 text-left text-xs ${selectedCustomer?.id === customer.id ? "border-emerald-500 bg-emerald-50" : "border-slate-200 hover:bg-slate-50"}`}
+              key={customer.id}
+              onClick={() => loadCustomerHistory(customer)}
+              type="button"
+            >
+              <span className="block font-semibold text-slate-800">{customer.fullName}</span>
+              <span className="mt-0.5 block text-slate-500">{customer.email}</span>
+            </button>
+          ))}
+        </div>}
+        {customerHistory && <div className="mt-5 overflow-x-auto">
+          <p className="mb-3 text-xs font-semibold text-slate-700">{customerHistory.user.fullName} · {customerHistory.user.email} · {customerHistory.transactions.length} records</p>
+          <table className="admin-table min-w-[760px]">
+            <thead><tr><th>Timestamp</th><th>Transaction</th><th>Type</th><th>Accounts</th><th>Amount</th><th>Status / reason</th></tr></thead>
+            <tbody>{customerHistory.transactions.length ? customerHistory.transactions.map((transaction) => (
+              <tr key={`${transaction.id}-${transaction.timestamp}`}>
+                <td>{dateTime(transaction.timestamp)}</td><td>{transaction.id}</td><td>{transaction.type}</td>
+                <td>{transaction.senderAccount || "—"} → {transaction.receiverAccount || "—"}</td>
+                <td>{money.format(transaction.amount)}</td>
+                <td>{transaction.status}{transaction.reason ? ` · ${transaction.reason}` : ""}</td>
+              </tr>
+            )) : <tr><td className="py-8 text-center text-slate-400" colSpan="6">No transactions recorded for this customer.</td></tr>}</tbody>
+          </table>
+        </div>}
+      </article>
+      </div>
+    </>}
+    {!data && !error && validThreshold && <div className="admin-card p-6 text-sm text-slate-500">Loading analytics…</div>}
   </PageFrame>;
 }
 

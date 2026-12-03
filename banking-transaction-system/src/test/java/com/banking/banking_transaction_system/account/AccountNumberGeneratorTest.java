@@ -1,8 +1,10 @@
 package com.banking.banking_transaction_system.account;
 
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.when;
+
+import com.banking.banking_transaction_system.account.service.AccountNumberGenerator;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;

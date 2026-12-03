@@ -1,5 +1,11 @@
 package com.banking.banking_transaction_system.account;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,25 +16,32 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.exception.AccountNotFoundException;
+import com.banking.banking_transaction_system.account.exception.InsufficientFundsException;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.account.service.AccountService;
+import com.banking.banking_transaction_system.transaction.dto.AccountTransactionResponseDTO;
+import com.banking.banking_transaction_system.transaction.entity.FailedTransaction;
+import com.banking.banking_transaction_system.transaction.enums.AccountTransactionType;
+import com.banking.banking_transaction_system.transaction.exception.DuplicateTransactionException;
+import com.banking.banking_transaction_system.transaction.repository.AccountTransactionRepository;
+import com.banking.banking_transaction_system.transaction.repository.FailedTransactionRepository;
+import com.banking.banking_transaction_system.transaction.repository.TransactionAuditRepository;
+import com.banking.banking_transaction_system.transaction.service.BankingTransactionService;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.banking.banking_transaction_system.account.dto.AccountTransactionResponseDTO;
-import com.banking.banking_transaction_system.user.UserEntity;
-import com.banking.banking_transaction_system.user.UserRepository;
-
 @SpringBootTest
 class BankingTransactionServiceIntegrationTest {
 
-	private static final int WITHDRAWAL_CONCURRENCY_ROUNDS = 2;
+	private static final int WITHDRAWAL_CONCURRENCY_ROUNDS = 25;
 
 	@Autowired
 	private BankingTransactionService transactionService;

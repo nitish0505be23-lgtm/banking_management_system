@@ -13,9 +13,17 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import com.banking.banking_transaction_system.account.AccountTransaction;
-import com.banking.banking_transaction_system.user.UserEntity;
-import com.banking.banking_transaction_system.user.UserRepository;
+import com.banking.banking_transaction_system.account.entity.Account;
+import com.banking.banking_transaction_system.account.repository.AccountRepository;
+import com.banking.banking_transaction_system.account.service.AccountService;
+import com.banking.banking_transaction_system.transaction.entity.AccountTransaction;
+import com.banking.banking_transaction_system.transaction.entity.TransactionAudit;
+import com.banking.banking_transaction_system.transaction.enums.AccountTransactionType;
+import com.banking.banking_transaction_system.transaction.repository.AccountTransactionRepository;
+import com.banking.banking_transaction_system.transaction.repository.FailedTransactionRepository;
+import com.banking.banking_transaction_system.transaction.repository.TransactionAuditRepository;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

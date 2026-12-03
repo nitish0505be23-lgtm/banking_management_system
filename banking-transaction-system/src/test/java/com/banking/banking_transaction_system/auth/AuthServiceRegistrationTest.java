@@ -5,14 +5,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.banking.banking_transaction_system.user.UserEntity;
-import com.banking.banking_transaction_system.user.UserRepository;
+import com.banking.banking_transaction_system.admin.service.AdminAccessService;
+import com.banking.banking_transaction_system.auth.dto.SignupRequest;
+import com.banking.banking_transaction_system.auth.exception.AdminEmailSignupException;
+import com.banking.banking_transaction_system.auth.service.AuthService;
+import com.banking.banking_transaction_system.user.entity.UserEntity;
+import com.banking.banking_transaction_system.user.repository.UserRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
-import com.banking.banking_transaction_system.admin.AdminAccessService;
 
 class AuthServiceRegistrationTest {
 
