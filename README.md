@@ -4,6 +4,8 @@ BANKFLOW is a banking application with a React frontend and a Spring Boot backen
 
 > New to the repository? Start with the [project structure guide](./docs/PROJECT_STRUCTURE.md).
 
+See the [business workflow and database ER diagrams](./docs/DIAGRAMS.md).
+
 ## PostgreSQL setup
 
 Create the PostgreSQL database before starting the backend:
@@ -104,17 +106,25 @@ Admin-only endpoints (requires the existing `ADMIN_EMAILS` configuration):
 Closure requests pause account operations while pending. Approval requires a zero balance and rechecks eligibility under a database transaction; rejected requests restore the account to active status. Closed accounts and transaction history are retained.
 
 
-performance :  
-
-cd D:\newgenproject\banking-transaction-system
-.\mvnw.cmd "-Dtest=TransactionPerformanceSimulationTest" "-DrunPerformanceSimulation=true" "-Dperformance.transactionsPerWorkload=50000" "-Dperformance.workerCount=1" test
-
 
 for duplicate 
 
 cd D:\newgenproject\banking-transaction-system
 .\mvnw.cmd "-Dtest=BankingTransactionServiceIntegrationTest#duplicateTransactionIdCannotApplyTheBalanceUpdateTwice+simultaneousRequestsWithTheSameTransactionIdOnlyUpdateTheBalanceOnce" test
 
+performace simulation: 
+
 for 1 same goes for 5 10 20
 
+cd D:\newgenproject\banking-transaction-system
 .\mvnw.cmd "-Dtest=TransactionPerformanceSimulationTest" "-DrunPerformanceSimulation=true" "-Dperformance.transactionsPerWorkload=50000" "-Dperformance.workerCount=1" test
+
+integration testing :
+
+Set-Location D:\newgenproject\banking-transaction-system
+.\mvnw.cmd "-Dtest=BankingTransactionServiceIntegrationTest" test
+
+
+concurrent testing :
+
+.\mvnw.cmd "-Dtest=BankingTransactionServiceIntegrationTest#concurrentWithdrawalsCannotOverdrawTheAccount" test

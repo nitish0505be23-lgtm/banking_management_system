@@ -9,7 +9,9 @@ banking_management_system/
 ├── README.md                         # Setup, run instructions, workflows, and API overview
 ├── package-lock.json                 # Repository-level npm lock file
 ├── docs/
-│   └── PROJECT_STRUCTURE.md          # This folder and code navigation guide
+│   ├── PROJECT_STRUCTURE.md          # This folder and code navigation guide
+│   ├── DIAGRAMS.md                   # Business workflows and database ER diagram
+│   └── images/                       # Diagram image assets
 ├── .github/modernize/                # Modernization workflow files
 ├── .vscode/settings.json             # Workspace editor settings
 └── banking-transaction-system/       # Backend project and its paired frontend
@@ -91,31 +93,3 @@ banking_management_system/
             ├── adminApi.js            # Admin API calls
             └── index.css              # Global styles
 ```
-
-Generated or installed directories such as `target/`, `node_modules/`, and `dist/` are build output or dependencies, not source code.
-
-## Where to make a change
-
-| Change | Start here |
-| --- | --- |
-| Add or change an API route | The relevant module's `controller/` package |
-| Change banking or workflow rules | The relevant module's `service/` package |
-| Change database mapping or queries | The module's `entity/` and `repository/` packages |
-| Change an API payload | `account/dto/`, `transaction/dto/`, or workflow DTO packages |
-| Change account application or closure behavior | `account/application/` |
-| Change authentication or authorization | `auth/security/`, `auth/service/`, or `admin/service/` |
-| Change database initialization | `src/main/resources/schema.sql` |
-| Change backend runtime configuration | `src/main/resources/application.properties` |
-| Change a customer or admin screen | `frontend/src/` |
-| Change frontend API requests | `frontend/src/*Api.js` |
-| Add or update backend verification | The matching package under `src/test/java/` |
-
-## Request flow
-
-The typical browser-to-database path is:
-
-```text
-React screen -> frontend API module -> Spring controller -> service -> repository/entity -> PostgreSQL
-```
-
-Controllers translate HTTP requests into service calls. Services own business rules and transaction boundaries. Repositories handle persistence. Entities represent stored records, while DTOs define data exchanged with the frontend. Tests are grouped by the backend feature they verify.
