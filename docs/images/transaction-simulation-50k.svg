@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-labelledby="title description">
+  <title id="title">BANKFLOW 50,000 transaction simulation results</title>
+  <desc id="description">Measured PostgreSQL benchmark table: 1 worker completed 50,000 transactions in 262.343 seconds at 190.59 transactions per second; 5 workers in 52.155 seconds at 958.68 per second; 10 workers in 33.840 seconds at 1,477.56 per second; and 20 workers in 33.855 seconds at 1,476.87 per second. Every run had zero failures and persisted all 50,000 transactions and audit records.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08162f"/>
+      <stop offset="1" stop-color="#11284b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#29d3bd"/>
+      <stop offset="1" stop-color="#42a5ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="700" rx="28" fill="url(#background)"/>
+  <circle cx="1120" cy="90" r="155" fill="#20436d" opacity=".22"/>
+  <circle cx="130" cy="650" r="210" fill="#0c8b87" opacity=".12"/>
+
+  <text x="72" y="76" fill="#67e4d1" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" letter-spacing="3">BANKFLOW  /  PERFORMANCE TEST</text>
+  <text x="72" y="133" fill="#f3f7ff" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="700">50,000 transactions per workload</text>
+  <text x="74" y="169" fill="#a9bdd5" font-family="Arial, Helvetica, sans-serif" font-size="18">Measured PostgreSQL results by worker count</text>
+
+  <rect x="72" y="205" width="1136" height="340" rx="20" fill="#142d50" stroke="#28496e" stroke-width="1.5"/>
+  <path d="M92 205 H1188 Q1208 205 1208 225 V265 H72 V225 Q72 205 92 205Z" fill="#1b3a5e"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#b5c8dc">
+    <text x="104" y="243">WORKERS</text>
+    <text x="250" y="243">SUBMITTED</text>
+    <text x="430" y="243">SUCCESS</text>
+    <text x="590" y="243">FAILED</text>
+    <text x="740" y="243">TIME (SEC)</text>
+    <text x="930" y="243">TX / SEC</text>
+  </g>
+  <g stroke="#355373" stroke-width="1">
+    <line x1="96" y1="265" x2="1184" y2="265"/>
+    <line x1="96" y1="333" x2="1184" y2="333"/>
+    <line x1="96" y1="401" x2="1184" y2="401"/>
+    <line x1="96" y1="469" x2="1184" y2="469"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="22">
+    <text x="104" y="309" fill="#ffffff" font-weight="700">1</text>
+    <text x="250" y="309" fill="#ffffff">50,000</text>
+    <text x="430" y="309" fill="#67e4d1" font-weight="700">50,000</text>
+    <text x="590" y="309" fill="#ffffff">0</text>
+    <text x="740" y="309" fill="#ffffff">262.343</text>
+    <text x="930" y="309" fill="#ffffff">190.59</text>
+
+    <text x="104" y="377" fill="#ffffff" font-weight="700">5</text>
+    <text x="250" y="377" fill="#ffffff">50,000</text>
+    <text x="430" y="377" fill="#67e4d1" font-weight="700">50,000</text>
+    <text x="590" y="377" fill="#ffffff">0</text>
+    <text x="740" y="377" fill="#ffffff">52.155</text>
+    <text x="930" y="377" fill="#ffffff">958.68</text>
+
+    <text x="104" y="445" fill="#ffffff" font-weight="700">10</text>
+    <text x="250" y="445" fill="#ffffff">50,000</text>
+    <text x="430" y="445" fill="#67e4d1" font-weight="700">50,000</text>
+    <text x="590" y="445" fill="#ffffff">0</text>
+    <text x="740" y="445" fill="#ffffff">33.840</text>
+    <text x="930" y="445" fill="#67e4d1" font-weight="700">1,477.56</text>
+
+    <rect x="88" y="473" width="1104" height="64" rx="12" fill="#17405b"/>
+    <text x="104" y="512" fill="#67e4d1" font-weight="700">20</text>
+    <text x="250" y="512" fill="#ffffff">50,000</text>
+    <text x="430" y="512" fill="#67e4d1" font-weight="700">50,000</text>
+    <text x="590" y="512" fill="#ffffff">0</text>
+    <text x="740" y="512" fill="#ffffff">33.855</text>
+    <text x="930" y="512" fill="#ffffff">1,476.87</text>
+  </g>
+
+  <rect x="72" y="575" width="1136" height="82" rx="16" fill="#142d50" stroke="#28496e"/>
+  <circle cx="108" cy="616" r="10" fill="#67e4d1"/>
+  <text x="132" y="610" fill="#d9e6f4" font-family="Arial, Helvetica, sans-serif" font-size="16">All four runs persisted 50,000 transaction rows and 50,000 audit rows; zero failed transactions.</text>
+  <text x="132" y="636" fill="#8fa9c5" font-family="Arial, Helvetica, sans-serif" font-size="14">Per-workload elapsed time excludes startup and test-data setup or cleanup. Entire test suite: 420.1 sec.</text>
+  <text x="72" y="681" fill="#8fa9c5" font-family="Arial, Helvetica, sans-serif" font-size="13">20-worker run reached 13 pool waiters; maximum active DB connections: 10. Results depend on host and database load.</text>
+</svg>

@@ -54,8 +54,6 @@ The 50,000-transaction-per-workload simulation is opt-in and is not run by the n
 .\mvnw.cmd -Dtest=TransactionPerformanceSimulationTest -DrunPerformanceSimulation=true test
 
 
-It compares 1, 5, 10, and 20 workers and writes `target/performance-summary.md`. Each workload executes at least 50,000 transactions.
-
 ## Account applications and closure workflow
 
 Signup creates a customer profile, not a bank account. Existing accounts remain available; customers apply for new accounts through the dashboard. The customer dashboard masks account numbers by default and supports demo deposits, withdrawals, and transfers. These are local test operations only; no real money or external payment provider is involved.
