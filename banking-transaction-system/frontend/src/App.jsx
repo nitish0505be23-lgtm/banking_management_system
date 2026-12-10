@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
   ArrowDownLeft,
@@ -13,6 +13,8 @@ import {
   Clock3,
   Code2,
   Database,
+  Eye,
+  EyeOff,
   GitBranch,
   Layers3,
   LockKeyhole,
@@ -27,6 +29,8 @@ import {
 } from "lucide-react";
 import { getCurrentUser, signIn, signOut, signUp } from "./authApi.js";
 import AccountDashboard from "./AccountDashboard.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
+import { useTheme } from "./useTheme.js";
 
 const reveal = {
   hidden: { opacity: 0, y: 22 },
@@ -78,7 +82,7 @@ function Button({ children, href, onClick, variant = "primary", className = "" }
   return <Element className={`button ${styles} ${className}`} href={href} onClick={onClick} type={href ? undefined : "button"}>{children}</Element>;
 }
 
-function Navbar({ onOpenAuth, user, onSignOut }) {
+function Navbar({ onOpenAuth, user, onSignOut, theme, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const links = user
     ? []
@@ -96,7 +100,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
   ];
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
+    <header className="site-header fixed inset-x-0 top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <nav className="page-shell flex h-[76px] items-center justify-between" aria-label="Main navigation">
         <Brand />
         <div className="hidden items-center gap-8 md:flex">
@@ -108,6 +112,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
           ))}
         </div>
         <div className="hidden items-center gap-3 md:flex">
+          <ThemeToggle onToggle={onToggleTheme} theme={theme} />
           {user ? (
             <>
               <span className="text-sm font-semibold text-slate-600">Hi, {user.fullName}</span>
@@ -131,7 +136,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
         </button>
       </nav>
       {menuOpen && (
-        <div className="border-t border-slate-100 bg-white px-6 pb-5 pt-3 md:hidden">
+        <div className="site-mobile-menu border-t border-slate-100 bg-white px-6 pb-5 pt-3 md:hidden">
           <div className="mx-auto flex max-w-7xl flex-col gap-1">
             {mobileLinks.map(([label, href]) => (
               <a className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50" href={href} key={label} onClick={() => setMenuOpen(false)}>
@@ -139,6 +144,7 @@ function Navbar({ onOpenAuth, user, onSignOut }) {
               </a>
             ))}
             <div className="mt-2 flex gap-2">
+              <ThemeToggle onToggle={onToggleTheme} theme={theme} />
               {user ? (
                 <Button onClick={() => { setMenuOpen(false); onSignOut(); }} variant="outline" className="flex-1">Sign out</Button>
               ) : (
@@ -159,9 +165,28 @@ function AuthDialog({ mode, onClose, onModeChange, user, onAuthenticated }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const fullNameInput = useRef(null);
+  const emailInput = useRef(null);
   const isSignup = mode === "signup";
+  const reduceMotion = useReducedMotion();
+  const modalTransition = reduceMotion
+    ? { duration: 0 }
+    : { duration: 0.24, ease: [0.22, 0.61, 0.36, 1] };
+
+  useEffect(() => {
+    if (user) return;
+    (isSignup ? fullNameInput.current : emailInput.current)?.focus();
+  }, [isSignup, user]);
+
+  function changeMode(nextMode) {
+    if (submitting || nextMode === mode) return;
+    setError("");
+    setPasswordVisible(false);
+    onModeChange(nextMode);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -180,99 +205,188 @@ function AuthDialog({ mode, onClose, onModeChange, user, onAuthenticated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}>
-      <section
+    <motion.div
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
+      exit={{ opacity: 0 }}
+      initial={{ opacity: 0 }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      transition={{ duration: reduceMotion ? 0 : 0.18 }}
+    >
+      <motion.section
+        animate={{ opacity: 1, scale: 1, y: 0 }}
         aria-labelledby="auth-title"
         aria-modal="true"
-        className="relative my-auto w-full max-w-[440px] rounded-[24px] bg-white p-7 shadow-2xl sm:p-9"
+        className="auth-dialog-card relative my-auto grid w-full max-w-[880px] overflow-hidden rounded-[26px] bg-white shadow-2xl md:grid-cols-[0.88fr_1.12fr]"
+        exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.97, y: reduceMotion ? 0 : 12 }}
+        initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.95, y: reduceMotion ? 0 : 18 }}
         role="dialog"
+        transition={modalTransition}
       >
-        <button
-          aria-label="Close dialog"
-          className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
-          onClick={onClose}
-          type="button"
-        >
-          <X size={18} />
-        </button>
-        {user ? (
-          <div className="py-8 text-center">
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><Check size={26} /></span>
-            <h2 className="mt-5 font-display text-2xl font-bold text-ink">You’re signed in</h2>
-            <p className="mt-2 text-sm text-slate-500">Welcome, {user.fullName}. Your session is securely connected.</p>
-            <button className="button mt-7 bg-blue-600 text-white hover:bg-blue-700" onClick={onClose} type="button">Continue</button>
-          </div>
-        ) : (
-          <>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600">BankFlow account</p>
-            <h2 className="mt-2 font-display text-[28px] font-extrabold tracking-tight text-ink" id="auth-title">
-              {isSignup ? "Create your account" : "Welcome back"}
+        <aside className="auth-dialog-aside hidden flex-col justify-between p-8 text-white md:flex lg:p-10">
+          <div className="auth-dialog-orbit auth-dialog-orbit-one" />
+          <div className="auth-dialog-orbit auth-dialog-orbit-two" />
+          <Brand light />
+          <div className="auth-dialog-aside-main">
+            <span className="auth-dialog-shield"><ShieldCheck size={22} /></span>
+            <p className="mt-7 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-200">BankFlow digital banking</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight tracking-tight">
+              Banking that keeps you in control.
             </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              {isSignup ? "Sign up to get started with secure banking." : "Sign in to continue to your account."}
+            <p className="mt-4 max-w-xs text-sm leading-6 text-blue-100/75">
+              A clearer view of your accounts, transfers, and everyday activity starts here.
             </p>
-            <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
-              {isSignup && (
-                <label className="block text-sm font-semibold text-slate-700">
-                  Full name
-                  <input
-                    autoComplete="name"
-                    className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                    maxLength={120}
-                    onChange={(event) => setFullName(event.target.value)}
-                    required
-                    value={fullName}
-                  />
-                </label>
-              )}
-              <label className="block text-sm font-semibold text-slate-700">
-                Email address
-                <input
-                  autoComplete="email"
-                  className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                  maxLength={254}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                  type="email"
-                  value={email}
-                />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">
-                Password
-                <input
-                  autoComplete={isSignup ? "new-password" : "current-password"}
-                  className="mt-2 w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-normal outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                  maxLength={72}
-                  minLength={isSignup ? 8 : undefined}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  type="password"
-                  value={password}
-                />
-                {isSignup && <span className="mt-1.5 block text-xs font-normal text-slate-400">Use at least 8 characters.</span>}
-              </label>
-              {error && <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">{error}</p>}
-              <button
-                className="button w-full bg-blue-600 py-3.5 text-sm text-white shadow-[0_8px_24px_rgba(36,99,235,0.2)] hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={submitting}
-                type="submit"
+          </div>
+          <div className="space-y-3 text-xs font-medium text-blue-100/85">
+            <p className="flex items-center gap-2"><Check size={14} /> Keep your account activity together</p>
+            <p className="flex items-center gap-2"><Check size={14} /> Stay on top of every transfer</p>
+          </div>
+        </aside>
+
+        <div className="auth-dialog-form-pane relative p-6 sm:p-9">
+          <button
+            aria-label="Close dialog"
+            className="absolute right-4 top-4 z-10 grid h-9 w-9 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 sm:right-6 sm:top-6"
+            onClick={onClose}
+            type="button"
+          >
+            <X size={18} />
+          </button>
+          {user ? (
+            <div className="flex min-h-[420px] flex-col items-center justify-center py-8 text-center">
+              <span className="auth-success-mark"><Check size={26} /></span>
+              <h2 className="mt-5 font-display text-2xl font-bold text-ink" id="auth-title">You’re signed in</h2>
+              <p className="mt-2 max-w-xs text-sm leading-6 text-slate-500">Welcome, {user.fullName}. Your session is securely connected.</p>
+              <button className="button mt-7 bg-blue-600 text-white hover:bg-blue-700" onClick={onClose} type="button">Continue <ArrowRight size={15} /></button>
+            </div>
+          ) : (
+            <>
+              <motion.div
+                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+                key={isSignup ? "signup" : "login"}
+                transition={{ duration: reduceMotion ? 0 : 0.2 }}
               >
-                {submitting ? "Please wait..." : isSignup ? "Create account" : "Sign in"}
-                {!submitting && <ArrowRight size={16} />}
-              </button>
-            </form>
-            <p className="mt-6 text-center text-sm text-slate-500">
-              {isSignup ? "Already have an account?" : "New to BankFlow?"}{" "}
-              <button className="font-bold text-blue-600 hover:text-blue-700" onClick={() => onModeChange(isSignup ? "login" : "signup")} type="button">
-                {isSignup ? "Sign in" : "Create an account"}
-              </button>
-            </p>
-          </>
-        )}
-      </section>
-    </div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-600">Your BankFlow account</p>
+                <h2 className="mt-2 pr-8 font-display text-[27px] font-extrabold tracking-tight text-ink sm:text-[30px]" id="auth-title">
+                  {isSignup ? "Create your account" : "Welcome back"}
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  {isSignup ? "A few details and you’ll be ready to get started." : "Sign in to pick up right where you left off."}
+                </p>
+              </motion.div>
+
+              <div aria-label="Choose sign-in or account creation" className="auth-mode-switch mt-6" role="group">
+                <span
+                  aria-hidden="true"
+                  className={`auth-mode-highlight ${isSignup ? "auth-mode-highlight-right" : ""}`}
+                />
+                <button
+                  aria-pressed={!isSignup}
+                  className={`auth-mode-option ${!isSignup ? "auth-mode-option-active" : ""}`}
+                  disabled={submitting}
+                  onClick={() => changeMode("login")}
+                  type="button"
+                >
+                  Sign in
+                </button>
+                <button
+                  aria-pressed={isSignup}
+                  className={`auth-mode-option ${isSignup ? "auth-mode-option-active" : ""}`}
+                  disabled={submitting}
+                  onClick={() => changeMode("signup")}
+                  type="button"
+                >
+                  Create account
+                </button>
+              </div>
+
+              <motion.div
+                animate={{ opacity: 1, x: 0 }}
+                initial={{ opacity: 0, x: reduceMotion ? 0 : (isSignup ? 18 : -18) }}
+                key={`auth-fields-${isSignup ? "signup" : "login"}`}
+                transition={{ duration: reduceMotion ? 0 : 0.24, ease: [0.22, 0.61, 0.36, 1] }}
+              >
+                <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+                  {isSignup && (
+                    <motion.label
+                      animate={{ height: "auto", opacity: 1 }}
+                      className="block overflow-hidden text-sm font-semibold text-slate-700"
+                      initial={{ height: 0, opacity: 0 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.2 }}
+                    >
+                      Full name
+                      <input
+                        autoComplete="name"
+                        className="auth-input mt-2"
+                        maxLength={120}
+                        onChange={(event) => setFullName(event.target.value)}
+                        ref={fullNameInput}
+                        required
+                        value={fullName}
+                      />
+                    </motion.label>
+                  )}
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Email address
+                    <input
+                      autoComplete="email"
+                      className="auth-input mt-2"
+                      maxLength={254}
+                      onChange={(event) => setEmail(event.target.value)}
+                      ref={emailInput}
+                      required
+                      type="email"
+                      value={email}
+                    />
+                  </label>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Password
+                    <span className="auth-password-field mt-2">
+                      <input
+                        autoComplete={isSignup ? "new-password" : "current-password"}
+                        className="auth-input auth-password-input"
+                        maxLength={72}
+                        minLength={isSignup ? 8 : undefined}
+                        onChange={(event) => setPassword(event.target.value)}
+                        required
+                        type={passwordVisible ? "text" : "password"}
+                        value={password}
+                      />
+                      <button
+                        aria-label={passwordVisible ? "Hide password" : "Show password"}
+                        aria-pressed={passwordVisible}
+                        className="auth-password-toggle"
+                        onClick={() => setPasswordVisible((visible) => !visible)}
+                        type="button"
+                      >
+                        {passwordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                      </button>
+                    </span>
+                    {isSignup && <span className="mt-1.5 block text-xs font-normal text-slate-400">Use at least 8 characters.</span>}
+                  </label>
+                  {error && <p className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700" role="alert">{error}</p>}
+                  <button
+                    className="auth-submit button w-full bg-blue-600 py-3.5 text-sm text-white shadow-[0_8px_24px_rgba(36,99,235,0.2)] hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={submitting}
+                    type="submit"
+                  >
+                    {submitting ? "Please wait..." : isSignup ? "Create account" : "Sign in"}
+                    {!submitting && <ArrowRight size={16} />}
+                  </button>
+                </form>
+                <p className="auth-dialog-note mt-5 flex items-center justify-center gap-2 text-center text-[11px] text-slate-400">
+                  <LockKeyhole aria-hidden="true" size={13} />
+                  Your account details stay protected by BankFlow.
+                </p>
+              </motion.div>
+            </>
+          )}
+        </div>
+      </motion.section>
+    </motion.div>
   );
 }
 
@@ -502,18 +616,38 @@ function HowItWorks() {
 
 function Footer() {
   return (
-    <footer className="bg-[#0b1830] text-white">
-      <div className="">
-        <div>
+    <footer className="site-footer relative overflow-hidden bg-[#0b1830] text-white">
+      <div aria-hidden="true" className="footer-glow footer-glow-one" />
+      <div aria-hidden="true" className="footer-glow footer-glow-two" />
+      <div className="page-shell relative z-10 grid gap-10 py-12 sm:grid-cols-[1.4fr_1fr_1fr] sm:py-16">
+        <div className="max-w-sm">
           <Brand light />
+          <p className="mt-4 text-sm leading-6 text-slate-300/75">
+            Thoughtful tools for everyday banking. Explore your account, follow transactions, and stay in control.
+          </p>
         </div>
         <div>
+          <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-blue-200">Explore</h2>
+          <nav aria-label="Footer navigation" className="mt-4 flex flex-col items-start gap-3">
+            <a className="site-footer-link" href="#features">Features</a>
+            <a className="site-footer-link" href="#technology">Technology</a>
+            <a className="site-footer-link" href="#about">How it works</a>
+          </nav>
         </div>
         <div>
+          <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-blue-200">BankFlow</h2>
+          <p className="mt-4 text-sm leading-6 text-slate-300/75">
+            A secure, clear view of your banking activity—wherever you are.
+          </p>
         </div>
       </div>
       <div className="border-t border-white/10">
-        <div className="">
+        <div className="page-shell flex flex-col gap-3 py-5 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} BankFlow. All rights reserved.</p>
+          <p className="inline-flex items-center gap-2">
+            <ShieldCheck aria-hidden="true" className="text-emerald-300" size={14} />
+            Banking made clear, one transaction at a time.
+          </p>
         </div>
       </div>
     </footer>
@@ -521,6 +655,7 @@ function Footer() {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [authMode, setAuthMode] = useState(null);
   const [user, setUser] = useState(null);
   const [adminSignInRequested, setAdminSignInRequested] = useState(false);
@@ -577,7 +712,13 @@ export default function App() {
 
   return (
     <>
-      <Navbar onOpenAuth={setAuthMode} user={user} onSignOut={handleSignOut} />
+      <Navbar
+        onOpenAuth={setAuthMode}
+        onSignOut={handleSignOut}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+        user={user}
+      />
       {sessionError && (
         <div className="fixed right-4 top-[88px] z-40 max-w-sm rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-lg" role="status">
           {sessionError}
@@ -593,33 +734,27 @@ export default function App() {
             <Performance />
             <Technology />
             <HowItWorks />
-            <section className="bg-white pb-16">
-              <div className="page-shell">
-                <div className="">
-                  <div>
-                  </div>
-                </div>
-              </div>
-            </section>
           </>
         )}
       </main>
       <Footer />
-      {authMode && (
-        <AuthDialog
-          mode={authMode}
-          onAuthenticated={(authenticatedUser) => {
-            setUser(authenticatedUser);
-            setSessionError("");
-            if (adminSignInRequested && authenticatedUser.role !== "ADMIN") {
-              setSessionError("Signed in successfully, but this account is not authorized for the admin console.");
-            }
-          }}
-          onClose={() => setAuthMode(null)}
-          onModeChange={setAuthMode}
-          user={user}
-        />
-      )}
+      <AnimatePresence>
+        {authMode && (
+          <AuthDialog
+            mode={authMode}
+            onAuthenticated={(authenticatedUser) => {
+              setUser(authenticatedUser);
+              setSessionError("");
+              if (adminSignInRequested && authenticatedUser.role !== "ADMIN") {
+                setSessionError("Signed in successfully, but this account is not authorized for the admin console.");
+              }
+            }}
+            onClose={() => setAuthMode(null)}
+            onModeChange={setAuthMode}
+            user={user}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

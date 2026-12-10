@@ -40,6 +40,8 @@ import {
   getAdminUsers,
 } from "./adminApi.js";
 import { getCurrentUser, signOut } from "./authApi.js";
+import ThemeToggle from "./ThemeToggle.jsx";
+import { useTheme } from "./useTheme.js";
 import {
   AccountsPage,
   AnalyticsPage,
@@ -170,7 +172,7 @@ function Sidebar({ user, mobileOpen, onClose }) {
   );
 }
 
-function Header({ user, onMenuClick, onSignOut }) {
+function Header({ user, onMenuClick, onSignOut, theme, onToggleTheme }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const current = navigation.find((item) => item.path === pathname);
@@ -316,6 +318,7 @@ function Header({ user, onMenuClick, onSignOut }) {
         </div>
       </div>
       <div className="flex items-center gap-2 sm:gap-4">
+        <ThemeToggle compact onToggle={onToggleTheme} theme={theme} />
         <div className="relative hidden md:block">
           <form className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400" onSubmit={submitSearch}>
             <Search size={15} />
@@ -515,7 +518,7 @@ function DashboardOverview({ user }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="admin-dashboard space-y-6">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-medium text-slate-500">Welcome back, {user.fullName.split(" ")[0]}</p>
@@ -646,6 +649,7 @@ function DashboardOverview({ user }) {
 }
 
 export function AdminRoute() {
+  const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
@@ -728,7 +732,13 @@ export function AdminRoute() {
     <div className="admin-layout">
       <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} user={user} />
       <div className="admin-main">
-        <Header onMenuClick={() => setMobileOpen(true)} onSignOut={handleSignOut} user={user} />
+        <Header
+          onMenuClick={() => setMobileOpen(true)}
+          onSignOut={handleSignOut}
+          onToggleTheme={toggleTheme}
+          theme={theme}
+          user={user}
+        />
         <main className="admin-content">
           <Routes>
             <Route element={<DashboardOverview user={user} />} index />
@@ -743,7 +753,15 @@ export function AdminRoute() {
             <Route element={<p className="admin-card p-6 text-sm text-slate-500">Admin page not found.</p>} path="*" />
           </Routes>
         </main>
-        <footer className="px-6 pb-5 text-center text-[10px] text-slate-400">BANKFLOW Admin Console · Protected banking operations</footer>
+        <footer className="admin-footer">
+          <div className="admin-footer-inner">
+            <p>© {new Date().getFullYear()} BankFlow <span className="mx-1.5 text-slate-300">·</span> Admin Console</p>
+            <p className="flex items-center gap-1.5">
+              <ShieldCheck aria-hidden="true" className="text-emerald-600" size={14} />
+              Protected banking operations
+            </p>
+          </div>
+        </footer>
       </div>
     </div>
   );
