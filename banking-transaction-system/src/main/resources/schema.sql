@@ -102,6 +102,7 @@ BEGIN
 END
 $$;
 @@
+
 DO $$
 BEGIN
 	IF to_regclass('account_transactions') IS NOT NULL THEN
@@ -125,6 +126,7 @@ BEGIN
 END
 $$;
 @@
+
 DO $$
 BEGIN
 	IF to_regclass('accounts') IS NOT NULL THEN
