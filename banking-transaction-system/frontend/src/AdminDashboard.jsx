@@ -12,8 +12,10 @@ import {
   Download,
   FileText,
   LayoutDashboard,
+  LogOut,
   Menu,
   Search,
+  Settings,
   ShieldCheck,
   Users,
   WalletCards,
@@ -186,6 +188,9 @@ function Header({ user, onMenuClick, onSignOut, theme, onToggleTheme }) {
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
   const [notifications, setNotifications] = useState(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+  const profileMenuButtonRef = useRef(null);
 
   useEffect(() => {
     function focusSearch(event) {
@@ -198,6 +203,30 @@ function Header({ user, onMenuClick, onSignOut, theme, onToggleTheme }) {
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+
+    function dismissProfileMenu(event) {
+      if (event.type === "keydown" && event.key === "Escape") {
+        setProfileMenuOpen(false);
+        profileMenuButtonRef.current?.focus();
+      } else if (event.type === "pointerdown" && !profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", dismissProfileMenu);
+    document.addEventListener("keydown", dismissProfileMenu);
+    return () => {
+      document.removeEventListener("pointerdown", dismissProfileMenu);
+      document.removeEventListener("keydown", dismissProfileMenu);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    setProfileMenuOpen(false);
+  }, [pathname]);
 
   async function submitSearch(event) {
     event.preventDefault();
@@ -371,16 +400,54 @@ function Header({ user, onMenuClick, onSignOut, theme, onToggleTheme }) {
                 </div>}
           </div>}
         </div>
-        <div className="hidden items-center gap-2 border-l border-slate-200 pl-4 sm:flex">
-          <span className="text-right">
-            <span className="block text-xs font-semibold text-slate-800">{user.fullName}</span>
-            <span className="mt-0.5 block text-[10px] text-slate-400">Administrator</span>
-          </span>
-          <ChevronDown className="text-slate-400" size={14} />
+        <div className="relative border-l border-slate-200 pl-2 sm:pl-4" ref={profileMenuRef}>
+          <button
+            aria-expanded={profileMenuOpen}
+            aria-haspopup="menu"
+            aria-label={`Administrator menu for ${user.fullName}`}
+            className="admin-profile-trigger"
+            onClick={() => setProfileMenuOpen((open) => !open)}
+            ref={profileMenuButtonRef}
+            type="button"
+          >
+            <span aria-hidden="true" className="admin-profile-avatar">{initials(user.fullName)}</span>
+            <span className="hidden text-right sm:block">
+              <span className="block max-w-36 truncate text-xs font-semibold">{user.fullName}</span>
+              <span className="mt-0.5 block text-[10px] opacity-70">Administrator</span>
+            </span>
+            <ChevronDown aria-hidden="true" className={`admin-profile-chevron ${profileMenuOpen ? "admin-profile-chevron-open" : ""}`} size={14} />
+          </button>
+          {profileMenuOpen && (
+            <div className="admin-popover admin-profile-menu right-0 w-[min(90vw,280px)] p-2" role="menu">
+              <div className="admin-profile-menu-summary">
+                <span aria-hidden="true" className="admin-profile-avatar admin-profile-avatar-large">{initials(user.fullName)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-bold">{user.fullName}</span>
+                  <span className="mt-1 block truncate text-[10px] opacity-70">{user.email}</span>
+                  <span className="admin-profile-role"><ShieldCheck aria-hidden="true" size={12} /> Administrator account</span>
+                </span>
+              </div>
+              <div className="admin-profile-menu-actions">
+                <Link
+                  className="admin-profile-menu-item"
+                  onClick={() => setProfileMenuOpen(false)}
+                  role="menuitem"
+                  to="/admin/settings"
+                >
+                  <Settings aria-hidden="true" size={15} /> Profile &amp; security
+                </Link>
+                <button
+                  className="admin-profile-menu-item admin-profile-signout"
+                  onClick={() => { setProfileMenuOpen(false); onSignOut(); }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <LogOut aria-hidden="true" size={15} /> Sign out
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-        <button className="text-[10px] font-semibold text-slate-500 hover:text-slate-900 sm:text-[11px]" onClick={onSignOut} type="button">
-          Sign out
-        </button>
       </div>
     </header>
   );

@@ -84,3 +84,50 @@ export function withdrawFromAccount(accountId, amount) {
 export function sendMoney(transfer) {
   return request("/transfers", { method: "POST", body: transfer });
 }
+
+async function requestProfilePhoto({ method = "GET", body } = {}) {
+  const headers = {};
+  if (method !== "GET") {
+    headers["X-XSRF-TOKEN"] = await getCsrfToken();
+  }
+
+  const response = await fetch(`${API_BASE}/profile/photo`, {
+    method,
+    credentials: "include",
+    headers,
+    ...(body === undefined ? {} : { body }),
+  });
+
+  if (response.status === 404 && method === "GET") {
+    return null;
+  }
+  if (response.status === 401) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  if (!response.ok) {
+    let message = response.status === 413
+      ? "Profile photos must be 2 MB or smaller."
+      : "The profile photo request could not be completed.";
+    if ((response.headers.get("content-type") || "").includes("json")) {
+      const data = await response.json();
+      message = data?.message || message;
+    }
+    throw new Error(message);
+  }
+
+  return method === "GET" ? response.blob() : null;
+}
+
+export function getMyProfilePhoto() {
+  return requestProfilePhoto();
+}
+
+export function saveMyProfilePhoto(file) {
+  const body = new FormData();
+  body.append("file", file);
+  return requestProfilePhoto({ method: "POST", body });
+}
+
+export function deleteMyProfilePhoto() {
+  return requestProfilePhoto({ method: "DELETE" });
+}

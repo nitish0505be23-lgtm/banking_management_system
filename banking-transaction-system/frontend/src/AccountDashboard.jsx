@@ -1,14 +1,39 @@
-import { useEffect, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Camera,
+  CalendarDays,
+  Eye,
+  EyeOff,
+  Search,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+} from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   cancelAccountApplication,
+  deleteMyProfilePhoto,
   depositToAccount,
+  getMyProfilePhoto,
   getMyAccountApplications,
   getMyClosureRequests,
   getAccount,
   getAccountTransactions,
   getMyAccounts,
   requestAccountClosure,
+  saveMyProfilePhoto,
   sendMoney,
   submitAccountApplication,
   withdrawFromAccount,
@@ -19,6 +44,7 @@ const currencyFormatter = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   minimumFractionDigits: 2,
 });
+const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 
 function formatDate(value) {
   const date = new Date(value);
@@ -33,6 +59,33 @@ function describeTransaction(transaction) {
   return transaction.direction === "DEBIT"
     ? `Sent to ${transaction.counterpartyAccountNumber}`
     : `Received from ${transaction.counterpartyAccountNumber}`;
+}
+
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatCompactCurrency(value) {
+  return `₹${new Intl.NumberFormat("en-IN", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value)}`;
+}
+
+function CashFlowTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="cashflow-tooltip">
+      <p className="font-semibold">{label}</p>
+      {payload.map((entry) => (
+        <p className="mt-1" key={entry.dataKey}>
+          <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: entry.color }} />
+          {entry.name}: {currencyFormatter.format(entry.value)}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export default function AccountDashboard({ user }) {
@@ -50,6 +103,9 @@ export default function AccountDashboard({ user }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [showApplicationForm, setShowApplicationForm] = useState(false);
   const [showAccountNumber, setShowAccountNumber] = useState(false);
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState("");
+  const [profilePhotoLoading, setProfilePhotoLoading] = useState(true);
+  const [profilePhotoVersion, setProfilePhotoVersion] = useState(0);
   const [applicationForm, setApplicationForm] = useState({
     dateOfBirth: "",
     phoneNumber: "",
@@ -65,6 +121,9 @@ export default function AccountDashboard({ user }) {
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
   const [recipientAccountNumber, setRecipientAccountNumber] = useState("");
+  const [activityFilter, setActivityFilter] = useState("ALL");
+  const [activitySearch, setActivitySearch] = useState("");
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     let active = true;
@@ -133,6 +192,71 @@ export default function AccountDashboard({ user }) {
       active = false;
     };
   }, [selectedAccountId, reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    setProfilePhotoUrl("");
+    setProfilePhotoLoading(true);
+
+    getMyProfilePhoto()
+      .then((photo) => {
+        if (active && photo) {
+          objectUrl = URL.createObjectURL(photo);
+          setProfilePhotoUrl(objectUrl);
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setError(requestError instanceof Error ? requestError.message : "Could not load your profile photo.");
+        }
+      })
+      .finally(() => {
+        if (active) setProfilePhotoLoading(false);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user.id, profilePhotoVersion]);
+
+  async function handleProfilePhotoUpload(file) {
+    if (!file) return;
+    setError("");
+    setSuccess("");
+    if (file.size > MAX_PROFILE_PHOTO_BYTES) {
+      setError("Profile photos must be 2 MB or smaller.");
+      return;
+    }
+
+    setBusyAction("profile-photo");
+    try {
+      await saveMyProfilePhoto(file);
+      setProfilePhotoVersion((version) => version + 1);
+      setSuccess("Profile photo updated.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not update your profile photo.");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function handleProfilePhotoRemoval() {
+    setError("");
+    setSuccess("");
+    setBusyAction("profile-photo");
+    try {
+      await deleteMyProfilePhoto();
+      if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
+      setProfilePhotoUrl("");
+      setSuccess("Profile photo removed.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not remove your profile photo.");
+    } finally {
+      setBusyAction("");
+    }
+  }
 
   async function submitApplication(event) {
     event.preventDefault();
@@ -218,9 +342,83 @@ export default function AccountDashboard({ user }) {
   const accountIsActive = account?.status === "ACTIVE";
   const activeApplication = applications.find((application) =>
     application.status === "PENDING" || application.status === "UNDER_REVIEW");
+  const userInitials = user.fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase() || "U";
+  const monthTransactions = useMemo(() => {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    return transactions.filter((transaction) => {
+      const createdAt = new Date(transaction.createdAt);
+      return !Number.isNaN(createdAt.getTime()) && createdAt >= monthStart && createdAt <= now;
+    });
+  }, [transactions]);
+  const monthlySummary = useMemo(() => monthTransactions.reduce((summary, transaction) => {
+    const amount = Number(transaction.amount);
+    if (!Number.isFinite(amount) || amount < 0) return summary;
+    if (transaction.direction === "DEBIT") summary.outflow += amount;
+    else summary.inflow += amount;
+    return summary;
+  }, { inflow: 0, outflow: 0 }), [monthTransactions]);
+  const cashFlowData = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (6 - index));
+      return {
+        key: localDateKey(date),
+        day: new Intl.DateTimeFormat("en-IN", { weekday: "short" }).format(date),
+        inflow: 0,
+        outflow: 0,
+        transactionCount: 0,
+      };
+    });
+    const byDate = new Map(days.map((day) => [day.key, day]));
+
+    transactions.forEach((transaction) => {
+      const date = new Date(transaction.createdAt);
+      const day = Number.isNaN(date.getTime()) ? null : byDate.get(localDateKey(date));
+      const amount = Number(transaction.amount);
+      if (!day || !Number.isFinite(amount) || amount < 0) return;
+      if (transaction.direction === "DEBIT") day.outflow += amount;
+      else day.inflow += amount;
+      day.transactionCount += 1;
+    });
+
+    return days;
+  }, [transactions]);
+  const visibleTransactions = useMemo(() => {
+    const query = activitySearch.trim().toLocaleLowerCase();
+    return transactions.filter((transaction) => {
+      const isDebit = transaction.direction === "DEBIT";
+      if (activityFilter === "OUTGOING" && !isDebit) return false;
+      if (activityFilter === "INCOMING" && isDebit) return false;
+      if (!query) return true;
+      return [
+        describeTransaction(transaction),
+        transaction.type,
+        transaction.transactionId,
+        transaction.counterpartyAccountNumber,
+      ].some((value) => String(value ?? "").toLocaleLowerCase().includes(query));
+    });
+  }, [activityFilter, activitySearch, transactions]);
 
   return (
-    <section className="section-pad min-h-[calc(100vh-76px)] bg-[#f7f9fc]" id="account-overview">
+    <motion.section
+      animate="visible"
+      className="account-dashboard section-pad min-h-[calc(100vh-76px)] bg-[#f7f9fc]"
+      id="account-overview"
+      initial={reduceMotion ? false : "hidden"}
+      variants={{
+        hidden: { opacity: 0, y: 12 },
+        visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: "easeOut" } },
+      }}
+    >
       <div className="page-shell">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between" id="home">
           <div>
@@ -260,6 +458,62 @@ export default function AccountDashboard({ user }) {
             </button>
           </div>
         </div>
+
+        <motion.section
+          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+          aria-labelledby="account-holder-heading"
+          className="profile-photo-card mt-5 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5"
+          initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+          transition={{ delay: 0.1, duration: 0.35 }}
+        >
+          <div className="profile-photo-avatar" aria-hidden="true">
+            {profilePhotoLoading ? (
+              <span className="profile-photo-placeholder animate-pulse" />
+            ) : profilePhotoUrl ? (
+              <img alt="" className="profile-photo-image" src={profilePhotoUrl} />
+            ) : (
+              <span>{userInitials}</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="profile-photo-eyebrow">Account profile</p>
+              <span className="profile-photo-private-pill"><ShieldCheck aria-hidden="true" size={12} /> Private</span>
+            </div>
+            <h2 className="mt-1 font-display text-base font-bold text-ink" id="account-holder-heading">Account holder</h2>
+            <p className="mt-1 truncate text-xs font-medium text-slate-500">{user.fullName} <span aria-hidden="true">·</span> {user.email}</p>
+            <p className="mt-1.5 text-[11px] text-slate-400">Only you can view this photo on your signed-in profile.</p>
+          </div>
+          <div className="profile-photo-actions flex flex-wrap items-center gap-2 sm:justify-end">
+            <label className={`profile-photo-upload button bg-blue-600 text-white hover:bg-blue-700 ${busyAction !== "" || profilePhotoLoading ? "pointer-events-none opacity-60" : ""}`}>
+              <Camera aria-hidden="true" size={15} />
+              {profilePhotoUrl ? "Change photo" : "Upload photo"}
+              <input
+                accept="image/jpeg,image/png"
+                aria-label={profilePhotoUrl ? "Change account holder photo" : "Upload account holder photo"}
+                className="sr-only"
+                disabled={busyAction !== "" || profilePhotoLoading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  handleProfilePhotoUpload(file);
+                }}
+                type="file"
+              />
+            </label>
+            {profilePhotoUrl && (
+              <button
+                className="profile-photo-remove button border disabled:opacity-60"
+                disabled={busyAction !== ""}
+                onClick={handleProfilePhotoRemoval}
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={14} /> Remove
+              </button>
+            )}
+            <span className="profile-photo-hint w-full text-[10px]">JPG or PNG <span aria-hidden="true">·</span> up to 2 MB</span>
+          </div>
+        </motion.section>
 
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Demo banking only: deposits add test money to this local system. There is no real money or external payment provider is involved in this project.
@@ -335,7 +589,12 @@ export default function AccountDashboard({ user }) {
         ) : account ? (
           <>
             <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
-              <article className="balance-card rounded-[24px] p-6 text-white shadow-lg sm:p-8">
+              <motion.article
+                animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                className="balance-card rounded-[24px] p-6 text-white shadow-lg sm:p-8"
+                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                transition={{ delay: 0.08, duration: 0.42 }}
+              >
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold text-blue-100">Available balance</p>
@@ -352,7 +611,7 @@ export default function AccountDashboard({ user }) {
                   <div className="mt-1 flex items-center gap-2"><p className="font-mono text-lg font-semibold tracking-[0.1em]">{showAccountNumber ? account.accountNumber : `••••${account.accountNumber.slice(-4)}`}</p><button aria-label={showAccountNumber ? "Hide account number" : "Reveal account number"} className="rounded-md p-1 text-blue-100 hover:bg-white/10" onClick={() => setShowAccountNumber((shown) => !shown)} type="button">{showAccountNumber ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
                   <p className="mt-3 text-xs text-blue-100">{account.accountType} account</p>
                 </div>
-              </article>
+              </motion.article>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <form
@@ -419,6 +678,127 @@ export default function AccountDashboard({ user }) {
               </div>
             </div>
 
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  label: "Money in this month",
+                  value: monthlySummary.inflow,
+                  icon: ArrowDownLeft,
+                  tone: "mint",
+                },
+                {
+                  label: "Money out this month",
+                  value: monthlySummary.outflow,
+                  icon: ArrowUpRight,
+                  tone: "blue",
+                },
+                {
+                  label: "Transactions this month",
+                  value: monthTransactions.length,
+                  icon: Activity,
+                  tone: "violet",
+                  count: true,
+                },
+              ].map(({ label, value, icon: Icon, tone, count }, index) => (
+                <motion.article
+                  animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                  className="dashboard-stat-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                  initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                  key={label}
+                  transition={{ delay: 0.12 + index * 0.07, duration: 0.35 }}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-semibold text-slate-500">{label}</p>
+                    <span className={`dashboard-stat-icon ${tone}`}><Icon aria-hidden="true" size={16} /></span>
+                  </div>
+                  <p className="mt-3 font-display text-xl font-extrabold tracking-tight text-ink">
+                    {count ? value : currencyFormatter.format(value)}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    {count ? "Posted since the start of this month" : "Based on posted account activity"}
+                  </p>
+                </motion.article>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_0.6fr]">
+              <motion.section
+                animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                className="rounded-[20px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                transition={{ delay: 0.2, duration: 0.4 }}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-ink">Cash flow</h2>
+                    <p className="mt-1 text-xs text-slate-500">Money in and out over the last 7 days</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1.5 text-[10px] font-semibold text-slate-500">
+                    <CalendarDays size={13} aria-hidden="true" /> Last 7 days
+                  </span>
+                </div>
+                <div aria-label="Cash flow chart for the last seven days" className="mt-4 h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={cashFlowData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="cashflow-inflow" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.24} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                        </linearGradient>
+                        <linearGradient id="cashflow-outflow" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.2} />
+                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
+                      <XAxis axisLine={false} dataKey="day" tick={{ fill: "var(--chart-text)", fontSize: 11 }} tickLine={false} />
+                      <YAxis axisLine={false} tick={{ fill: "var(--chart-text)", fontSize: 10 }} tickFormatter={formatCompactCurrency} tickLine={false} width={48} />
+                      <Tooltip content={<CashFlowTooltip />} />
+                      <Area animationDuration={reduceMotion ? 0 : 800} dataKey="inflow" fill="url(#cashflow-inflow)" name="Money in" stroke="#10b981" strokeWidth={2.5} type="monotone" />
+                      <Area animationDuration={reduceMotion ? 0 : 800} dataKey="outflow" fill="url(#cashflow-outflow)" name="Money out" stroke="#3b82f6" strokeWidth={2.5} type="monotone" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </motion.section>
+
+              <motion.aside
+                animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                className="dashboard-insight-card rounded-[20px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                transition={{ delay: 0.27, duration: 0.4 }}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="dashboard-insight-icon"><TrendingUp size={17} aria-hidden="true" /></span>
+                  <h2 className="font-display text-base font-bold text-ink">Account snapshot</h2>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  A quick view of your posted activity. Amounts reflect this account only.
+                </p>
+                <div className="mt-5 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500">Current balance</span>
+                    <span className="text-sm font-bold text-ink">{currencyFormatter.format(account.balance)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500">7-day transactions</span>
+                    <span className="text-sm font-bold text-ink">
+                      {cashFlowData.reduce((total, day) => total + day.transactionCount, 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500">Account status</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${accountIsActive ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                      {account.status}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-5 rounded-xl bg-slate-50 px-3 py-2.5 text-[10px] leading-4 text-slate-500">
+                  <CalendarDays className="mr-1 inline-block align-[-2px]" size={12} aria-hidden="true" />
+                  Monthly totals start on the first day of this month.
+                </div>
+              </motion.aside>
+            </div>
+
             {accountIsActive && <form className="mt-4 flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-5 sm:flex-row sm:items-end" onSubmit={(event) => { event.preventDefault(); handleClosureRequest(account.id); }}>
               <label className="flex-1 text-xs font-semibold text-slate-600">Request account closure
                 <input className="admin-text-input" maxLength={500} onChange={(event) => setClosureReason(event.target.value)} placeholder="Tell us why you want to close this account" required value={closureReason} />
@@ -479,39 +859,80 @@ export default function AccountDashboard({ user }) {
             </form>
 
             <section className="mt-4 rounded-[20px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="font-display text-lg font-bold text-ink">Recent activity</h2>
-                  <p className="mt-1 text-xs text-slate-500">Deposits, withdrawals, and internal transfers.</p>
+                  <p className="mt-1 text-xs text-slate-500">{visibleTransactions.length} of {transactions.length} transactions</p>
                 </div>
-                <button
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700"
-                  onClick={() => setReloadKey((key) => key + 1)}
-                  type="button"
-                >
-                  Refresh
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="activity-search">
+                    <Search aria-hidden="true" size={15} />
+                    <span className="sr-only">Search transactions</span>
+                    <input
+                      aria-label="Search transactions"
+                      onChange={(event) => setActivitySearch(event.target.value)}
+                      placeholder="Search activity"
+                      value={activitySearch}
+                    />
+                  </label>
+                  <select
+                    aria-label="Filter transactions"
+                    className="activity-filter"
+                    onChange={(event) => setActivityFilter(event.target.value)}
+                    value={activityFilter}
+                  >
+                    <option value="ALL">All activity</option>
+                    <option value="INCOMING">Money in</option>
+                    <option value="OUTGOING">Money out</option>
+                  </select>
+                  <button
+                    aria-label="Refresh account activity"
+                    className="activity-refresh"
+                    onClick={() => setReloadKey((key) => key + 1)}
+                    type="button"
+                  >
+                    Refresh
+                  </button>
+                </div>
               </div>
               {transactions.length === 0 ? (
                 <p className="mt-5 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">
                   No activity for this account yet.
                 </p>
+              ) : visibleTransactions.length === 0 ? (
+                <p className="mt-5 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">
+                  No transactions match your search or filter.
+                </p>
               ) : (
                 <ul className="mt-4 divide-y divide-slate-100">
-                  {transactions.map((transaction) => {
+                  {visibleTransactions.map((transaction) => {
                     const debit = transaction.direction === "DEBIT";
                     return (
-                      <li className="flex items-center justify-between gap-4 py-4" key={transaction.id}>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-800">
-                            {describeTransaction(transaction)}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">{formatDate(transaction.createdAt)}</p>
+                      <motion.li
+                        animate={reduceMotion ? undefined : { opacity: 1, x: 0 }}
+                        className="flex items-center justify-between gap-4 py-4"
+                        initial={reduceMotion ? false : { opacity: 0, x: -8 }}
+                        key={transaction.id}
+                        transition={{ duration: 0.22 }}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className={`transaction-icon ${debit ? "blue" : "mint"}`}>
+                            {debit ? <ArrowUpRight aria-hidden="true" size={16} /> : <ArrowDownLeft aria-hidden="true" size={16} />}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {describeTransaction(transaction)}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-400">
+                              <span>{formatDate(transaction.createdAt)}</span>
+                              {transaction.transactionId && <span> · Ref {transaction.transactionId}</span>}
+                            </p>
+                          </div>
                         </div>
                         <p className={`shrink-0 text-sm font-bold ${debit ? "text-slate-800" : "text-emerald-700"}`}>
                           {debit ? "−" : "+"}{currencyFormatter.format(transaction.amount)}
                         </p>
-                      </li>
+                      </motion.li>
                     );
                   })}
                 </ul>
@@ -520,6 +941,6 @@ export default function AccountDashboard({ user }) {
           </>
         ) : null}
       </div>
-    </section>
+    </motion.section>
   );
 }
