@@ -2,9 +2,8 @@
 
 BANKFLOW is a banking application with a React frontend and a Spring Boot backend. The backend uses Java 17, Maven, Spring Data JPA, Spring Security, and PostgreSQL.
 
-> New to the repository? Start with the [project structure guide](./docs/PROJECT_STRUCTURE.md).
 
-See the [business workflow and database ER diagrams](./docs/DIAGRAMS.md).
+See the  workflow and database ER diagrams (./docs/DIAGRAMS.md).
 
 ## PostgreSQL setup
 
